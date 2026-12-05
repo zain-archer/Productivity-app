@@ -21,7 +21,15 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npx playwright install chromium
+      - uses: actions/cache@v4
+        id: voice-build
+        with:
+          path: |
+            native-voice
+            .cache/whisper-source
+          key: windows-whisper-1.8.2-${{ hashFiles('scripts/prepare-voice.ps1') }}
       - run: npm run prepare:voice
+        if: steps.voice-build.outputs.cache-hit != 'true'
       - name: Test real local speech recognition and bilingual output
         run: npm run test:local-voice
         env:

@@ -125,6 +125,7 @@ if (!app.requestSingleInstanceLock()) {
               permission === 'media' &&
                 trustedMedia(contents) &&
                 details.isMainFrame &&
+                details.requestingUrl === (devUrl || pathToFileURL(entry).href) &&
                 'mediaTypes' in details &&
                 !!details.mediaTypes?.length &&
                 details.mediaTypes.every((type) => type === 'audio') &&
@@ -133,12 +134,13 @@ if (!app.requestSingleInstanceLock()) {
           },
         );
         window.webContents.session.setPermissionCheckHandler(
-          (contents, permission, origin, details) =>
+          (contents, permission, _origin, details) =>
             permission === 'media' &&
             trustedMedia(contents) &&
             details.mediaType === 'audio' &&
             Date.now() < microphoneLeaseUntil &&
-            origin === (devUrl ? new URL(devUrl).origin : 'file://'),
+            details.isMainFrame &&
+            details.requestingUrl === (devUrl || pathToFileURL(entry).href),
         );
         window.webContents.on('will-prevent-unload', (event) => {
           const response = dialog.showMessageBoxSync(window!, {
