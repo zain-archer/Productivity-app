@@ -10,7 +10,8 @@ New-Item -ItemType Directory -Force -Path $root | Out-Null
 $archive=Join-Path $root 'source.zip'
 if(-not(Test-Path "$root/whisper.cpp-$revision/CMakeLists.txt")){
  Invoke-WebRequest "https://codeload.github.com/ggml-org/whisper.cpp/zip/$revision" -OutFile $archive
- Expand-Archive -Path $archive -DestinationPath $root -Force
+ & tar -xf $archive -C $root
+ if($LASTEXITCODE -ne 0){throw 'Whisper source archive extraction failed'}
 }
 $source=Join-Path $root "whisper.cpp-$revision"
 $build=Join-Path $root 'build'
