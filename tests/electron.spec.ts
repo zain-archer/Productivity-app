@@ -71,15 +71,20 @@ test('packaged desktop launches offline, enforces isolation, generates wallpaper
         ...args: [Electron.BaseWindow, Electron.MessageBoxOptions] | [Electron.MessageBoxOptions]
       ) => {
         const options = args.length > 1 ? args[1] : args[0];
-        if ((options as { title?: string }).title === 'Microphone access')
+        if ((options as { title?: string }).title === 'Microphone access') {
+          (globalThis as unknown as { voiceConsent: Electron.MessageBoxOptions }).voiceConsent =
+            options as Electron.MessageBoxOptions;
           return Promise.resolve({ response: 1, checkboxChecked: false });
+        }
         return args.length === 2 ? original(args[0], args[1]) : original(args[0]);
       }) as typeof dialog.showMessageBox;
     });
     stage('approved synthetic microphone request');
     const microphone = await deadline(
       page.evaluate(async () => {
-        const result = (await window.focus365!.request('voice.microphone')) as { allowed: boolean };
+        const result = (await window.focus365!.request('voice.microphone', {
+          mode: 'conversation',
+        })) as { allowed: boolean };
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
         const count = stream.getAudioTracks().length;
         stream.getTracks().forEach((t) => t.stop());
@@ -92,6 +97,12 @@ test('packaged desktop launches offline, enforces isolation, generates wallpaper
       'approved microphone',
     );
     expect(microphone).toEqual({ allowed: true, count: 1, ended: true });
+    const consent = await app.evaluate(
+      () => (globalThis as unknown as { voiceConsent: Electron.MessageBoxOptions }).voiceConsent,
+    );
+    expect(consent.message).toBe('Start a local voice conversation?');
+    expect(consent.detail).toContain('automatically');
+    expect(consent.detail).toContain('five minutes');
     stage('microphone released; bundled speech worker');
     const localVoice = await deadline(
       page.evaluate(async () => {

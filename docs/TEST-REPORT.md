@@ -1,3 +1,13 @@
+## 1.2.1 composer follow-up — local verification complete; Windows pending
+
+New controls follow the user's supplied composer reference. Added a bounded half-duplex voice-session state machine, silence/energy gate, explicit session disclosure/native consent, muted processing/playback, auto-send only inside the opted-in conversation, and cleanup/late-result guards. Dictation retains review/edit/Use transcript and manual Send. Think honestly toggles the existing response-token budget.
+
+Local unit suite: **99 passed** (including nine new session/gate tests). **All eight browser workflows passed**. Typecheck, ESLint, production build and whitespace checks passed. Composer controls were checked within bounds with no horizontal overflow at 1440×900, 1366×768, 1024×768 and 800×650. Windows installer verification is recorded when complete. The 1.2.0 results below remain historical and are not proof for the new source.
+
+New browser coverage uses a **synthetic oscillator microphone and mocked ASR**, the test-only Ollama protocol fixture, and **real local bundled TTS**: explicit start/native permission request payload, no listening upon dialog open, automatic turn sending, microphone muted through spoken reply, next-turn listening, End/Escape track release, denied consent and late-result suppression. This is not a physical microphone/noise/Urdu accuracy benchmark or a proof of real model answer quality. The native Windows smoke separately exercises the actual Electron permission handler and the real Whisper/TTS check remains required.
+
+---
+
 # Verification report — FOCUS 365 1.2.0
 
 **Verified on 2026-12-05.** Final application source commit: `379cfcd769c1479a60598ba21bf9395ee36c2c8e`. Subsequent documentation-only commits do not change the installer.

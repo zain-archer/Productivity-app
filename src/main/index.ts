@@ -193,12 +193,16 @@ if (!app.requestSingleInstanceLock()) {
               };
             }
             if (command === 'voice.microphone') {
+              const conversation = (input as { mode?: string }).mode === 'conversation';
               const result = await dialog.showMessageBox(window!, {
                 type: 'question',
                 title: 'Microphone access',
-                message: 'Allow a local voice recording?',
-                detail:
-                  'Only records when you click the microphone, for up to 60 seconds. Audio is transcribed on this computer; temporary files are deleted afterward. Review the transcript before sending.',
+                message: conversation
+                  ? 'Start a local voice conversation?'
+                  : 'Allow a local voice recording?',
+                detail: conversation
+                  ? 'Listens in turns for up to five minutes. Pauses send recognized speech automatically to local AI and save it in this chat. Microphone is muted while processing or speaking. End or close the voice panel to release the microphone. No cloud speech.'
+                  : 'Only records when you click the microphone, for up to 60 seconds. Audio is transcribed on this computer; temporary files are deleted afterward. Review the transcript before sending.',
                 buttons: ['Not now', 'Allow microphone'],
                 defaultId: 0,
                 cancelId: 0,

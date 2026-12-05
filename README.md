@@ -1,3 +1,5 @@
+> **1.2.1 voice-composer update:** rounded + / Think / microphone / blue-waveform controls, reviewable dictation and explicitly enabled local turn-by-turn spoken conversation. Think means a longer response budget, not GPT reasoning. See [voice usage and safety](docs/VOICE-ASSISTANT.md). The older 1.2.0 artifact linked below does **not** include this update; a new Windows build must be verified separately.
+
 # FOCUS 365 — Personal Productivity System
 
 An offline-first **Electron + React + TypeScript** desktop application for Windows. Five workspace tabs: Daily Tasks, Goals, Productivity Session, Progress Dashboard, and Notes. A contextual Ask Focus panel adds local AI without another main tab. Wallpaper and preferences live in Settings.

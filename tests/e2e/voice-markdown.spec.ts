@@ -184,3 +184,223 @@ test('microphone capture protocol: explicit consent, stop releases tracks, trans
     .toBe(true);
   expect(recognitionCalls).toBe(1);
 });
+
+test('ChatGPT-style composer: explicit voice opt-in, automatic turn, local playback, next turn and close cleanup', async ({
+  page,
+}) => {
+  let recognitionCalls = 0,
+    messagesSent = 0,
+    permissionCalls = 0;
+  await page.addInitScript(() => {
+    // Deterministic generated audio only in this test; no real microphone is used.
+    const context = new AudioContext(),
+      oscillator = context.createOscillator(),
+      destination = context.createMediaStreamDestination();
+    oscillator.frequency.value = 440;
+    oscillator.connect(destination);
+    oscillator.start();
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: {
+        getUserMedia: async () => {
+          await context.resume();
+          const stream = destination.stream.clone();
+          (window as unknown as { fixtureStream: MediaStream }).fixtureStream = stream;
+          return stream;
+        },
+      },
+    });
+  });
+  await page.route('**/api/request', async (route) => {
+    const data = route.request().postDataJSON();
+    if (data.command === 'voice.status') {
+      await route.fulfill({
+        json: {
+          result: {
+            supported: true,
+            engineReady: true,
+            installed: ['base'],
+            busy: null,
+            completed: 0,
+            total: 0,
+            error: null,
+            settings: {
+              model: 'base',
+              inputLanguage: 'auto',
+              outputLanguage: 'auto',
+              autoRead: false,
+            },
+          },
+        },
+      });
+      return;
+    }
+    if (data.command === 'voice.microphone') {
+      permissionCalls++;
+      expect(data.input.mode).toBe('conversation');
+      await route.fulfill({ json: { result: { allowed: true } } });
+      return;
+    }
+    if (data.command === 'voice.transcribe') {
+      recognitionCalls++;
+      expect(data.input.language).toBe('auto');
+      expect(data.input.pcm.length).toBeGreaterThan(8000);
+      await route.fulfill({
+        json: { result: { text: 'آج مجھے پڑھنے کا منصوبہ بنانے میں مدد کریں۔', truncated: false } },
+      });
+      return;
+    }
+    if (data.command === 'chat.send') messagesSent++;
+    await route.continue();
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open local assistant', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Add attachment', exact: true })).toBeVisible();
+  const think = page.getByRole('button', { name: 'Think — longer response budget', exact: true });
+  await think.click();
+  await expect(think).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Open voice conversation', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Voice conversation', exact: true });
+  await expect(dialog).toContainText('sent automatically');
+  expect(permissionCalls).toBe(0);
+  expect(messagesSent).toBe(0);
+  await dialog.getByRole('button', { name: 'Start voice conversation', exact: true }).click();
+  await expect(dialog.getByRole('status')).toHaveText('Listening…');
+  await page.waitForTimeout(700);
+  await dialog.getByRole('button', { name: 'Send voice turn now', exact: true }).click();
+  await expect.poll(() => messagesSent).toBe(1);
+  await expect(dialog.locator('.voice-turn-preview').first()).toContainText('آج');
+  await expect(dialog.getByRole('status')).toHaveText('Focus is speaking…');
+  expect(
+    await page.evaluate(() =>
+      (window as unknown as { fixtureStream: MediaStream }).fixtureStream
+        .getAudioTracks()
+        .every((track) => !track.enabled),
+    ),
+  ).toBe(true);
+  await expect(dialog.getByRole('status')).toHaveText('Listening…', { timeout: 60000 });
+  expect(permissionCalls).toBe(1);
+  expect(recognitionCalls).toBe(1);
+  await dialog.getByRole('button', { name: 'End voice conversation', exact: true }).click();
+  await expect(dialog.getByRole('status')).toHaveText('Voice conversation ended');
+  expect(
+    await page.evaluate(() =>
+      (window as unknown as { fixtureStream: MediaStream }).fixtureStream
+        .getTracks()
+        .every((track) => track.readyState === 'ended'),
+    ),
+  ).toBe(true);
+  await dialog.getByRole('button', { name: 'Back to chat', exact: true }).click();
+  await expect(page.locator('.chat-message.user').last()).toContainText('آج');
+  await page.getByRole('button', { name: 'Open voice conversation', exact: true }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Start voice conversation', exact: true })
+    .click();
+  await expect(page.getByRole('dialog').getByRole('status')).toHaveText('Listening…');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('complementary', { name: 'Focus local AI assistant' })).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      (window as unknown as { fixtureStream: MediaStream }).fixtureStream
+        .getTracks()
+        .every((track) => track.readyState === 'ended'),
+    ),
+  ).toBe(true);
+  expect(messagesSent).toBe(1);
+});
+
+test('voice conversation: denied permission and stop during recognition never sends late results', async ({
+  page,
+}) => {
+  let recognitionCalls = 0,
+    messagesSent = 0,
+    permissionCalls = 0;
+  await page.addInitScript(() => {
+    // Deterministic generated audio only in this test; no real microphone is used.
+    const context = new AudioContext(),
+      oscillator = context.createOscillator(),
+      destination = context.createMediaStreamDestination();
+    oscillator.frequency.value = 440;
+    oscillator.connect(destination);
+    oscillator.start();
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: {
+        getUserMedia: async () => {
+          await context.resume();
+          const stream = destination.stream.clone();
+          (window as unknown as { fixtureStream: MediaStream }).fixtureStream = stream;
+          return stream;
+        },
+      },
+    });
+  });
+  await page.route('**/api/request', async (route) => {
+    const data = route.request().postDataJSON();
+    if (data.command === 'voice.status') {
+      await route.fulfill({
+        json: {
+          result: {
+            supported: true,
+            engineReady: true,
+            installed: ['base'],
+            busy: null,
+            completed: 0,
+            total: 0,
+            error: null,
+            settings: {
+              model: 'base',
+              inputLanguage: 'auto',
+              outputLanguage: 'auto',
+              autoRead: false,
+            },
+          },
+        },
+      });
+      return;
+    }
+    if (data.command === 'voice.microphone') {
+      permissionCalls++;
+      expect(data.input.mode).toBe('conversation');
+      await route.fulfill({ json: { result: { allowed: permissionCalls > 1 } } });
+      return;
+    }
+    if (data.command === 'voice.transcribe') {
+      recognitionCalls++;
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      expect(data.input.language).toBe('auto');
+      expect(data.input.pcm.length).toBeGreaterThan(8000);
+      await route.fulfill({
+        json: { result: { text: 'آج مجھے پڑھنے کا منصوبہ بنانے میں مدد کریں۔', truncated: false } },
+      });
+      return;
+    }
+    if (data.command === 'chat.send') messagesSent++;
+    await route.continue();
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open local assistant', exact: true }).click();
+  await page.getByRole('button', { name: 'Open voice conversation', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Voice conversation', exact: true });
+  await dialog.getByRole('button', { name: 'Start voice conversation', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Microphone permission was not granted');
+  expect(messagesSent).toBe(0);
+  expect(recognitionCalls).toBe(0);
+  await dialog.getByRole('button', { name: 'Start voice conversation', exact: true }).click();
+  await expect(dialog.getByRole('status')).toHaveText('Listening…');
+  await page.waitForTimeout(700);
+  await dialog.getByRole('button', { name: 'Send voice turn now', exact: true }).click();
+  await expect(dialog.getByRole('status')).toHaveText('Recognizing your words…');
+  await dialog.getByRole('button', { name: 'End voice conversation', exact: true }).click();
+  await expect.poll(() => recognitionCalls).toBe(1);
+  await expect(dialog.getByRole('status')).toHaveText('Voice conversation ended');
+  await page.waitForTimeout(1800);
+  expect(messagesSent).toBe(0);
+  expect(
+    await page.evaluate(() =>
+      (window as unknown as { fixtureStream: MediaStream }).fixtureStream
+        .getTracks()
+        .every((track) => track.readyState === 'ended'),
+    ),
+  ).toBe(true);
+});

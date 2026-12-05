@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { forwardRef, useImperativeHandle, useEffect, useRef, useState } from 'react';
 import { Mic, Square, Volume2, Download, ChevronDown, X, Check, Loader2 } from 'lucide-react';
 import { bridge } from './store';
@@ -9,6 +10,7 @@ import {
 } from '../shared/voice';
 export type VoiceHandle = {
   closeSettings: () => void;
+  openSettings: () => void;
   read: (id: string, text: string, automatic?: boolean) => void;
   stop: () => void;
 };
@@ -33,13 +35,14 @@ function base64(bytes: Uint8Array) {
 export const VoiceControls = forwardRef<
   VoiceHandle,
   {
+    micTarget: HTMLDivElement | null;
     open: boolean;
     scope: string | null;
     disabled: boolean;
     onTranscript: (text: string) => boolean;
     onExpand: () => void;
   }
->(({ open, scope, disabled, onTranscript, onExpand }, ref) => {
+>(({ micTarget, open, scope, disabled, onTranscript, onExpand }, ref) => {
   const [status, setStatus] = useState<VoiceStatus | null>(null),
     [settings, setSettings] = useState<VoiceSettings>(defaultVoiceSettings),
     [expanded, setExpanded] = useState(false),
@@ -139,6 +142,7 @@ export const VoiceControls = forwardRef<
       stopPlayback();
     },
     closeSettings: () => setExpanded(false),
+    openSettings: () => setExpanded(true),
   }));
   useEffect(() => {
     mounted.current = true;
@@ -336,17 +340,21 @@ export const VoiceControls = forwardRef<
   return (
     <div className="voice-controls">
       <div className="voice-toolbar">
-        <button
-          type="button"
-          className={`voice-mic ${recording ? 'recording' : ''}`}
-          disabled={disabled || (!recording && voiceBusy)}
-          onClick={() => (recording ? cleanup.current?.(true) : void record())}
-          aria-label={recording ? 'Finish recording' : 'Record voice message'}
-          title="Record locally, then review transcript"
-        >
-          {recording ? <Square size={13} /> : <Mic size={14} />}{' '}
-          {recording ? `${seconds}s / 60s` : 'Speak'}
-        </button>
+        {micTarget &&
+          createPortal(
+            <button
+              type="button"
+              className={`voice-mic ${recording ? 'recording' : ''}`}
+              disabled={disabled || (!recording && voiceBusy)}
+              onClick={() => (recording ? cleanup.current?.(true) : void record())}
+              aria-label={recording ? 'Finish recording' : 'Record voice message'}
+              title="Record locally, then review transcript"
+            >
+              {recording ? <Square size={13} /> : <Mic size={18} />}{' '}
+              {recording ? `${seconds}s` : null}
+            </button>,
+            micTarget,
+          )}
         {recording && (
           <button
             type="button"

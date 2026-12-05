@@ -1,8 +1,8 @@
 {
   "name": "focus-365",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
-  "description": "FOCUS 365 \u2014 offline personal productivity desktop system",
+  "description": "FOCUS 365 — offline personal productivity desktop system",
   "author": "FOCUS 365",
   "main": "dist-electron/main.cjs",
   "scripts": {

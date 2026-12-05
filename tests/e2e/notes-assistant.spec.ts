@@ -80,14 +80,16 @@ test('local assistant protocol: note attachment, streamed reply, model download,
   const chat = page.getByRole('complementary', { name: 'Focus local AI assistant' });
   await expect(chat).toBeVisible();
   await expect(page.getByLabel('Attach note to message')).not.toHaveValue('');
-  await expect(page.getByRole('button', { name: 'Send message', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Send message', exact: true })).toHaveCount(0);
   await expect(page.locator('.assistant-setup-toggle')).toContainText('Local · CPU mode');
   await page.getByLabel('Message Focus', { exact: true }).fill('Help me think through this plan');
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
   await expect(page.locator('.chat-message.assistant .chat-message-text').first()).toHaveText(
     'Protocol fixture reply. Take one small step, then reflect.',
   );
-  await expect(page.getByRole('button', { name: 'Send message', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Open voice conversation', exact: true }),
+  ).toBeVisible();
   await expect(page.locator('.chat-attachment').first()).toContainText(
     `A plan to reflect on ${suffix}`,
   );

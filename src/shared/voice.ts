@@ -32,7 +32,7 @@ export type VoiceStatus = {
   settings: VoiceSettings;
 };
 export const voiceCommands = {
-  'voice.microphone': z.object({}),
+  'voice.microphone': z.object({ mode: z.enum(['dictation', 'conversation']).optional() }),
   'voice.status': z.object({}),
   'voice.settings': voiceSettingsSchema,
   'voice.download': z.object({ model: z.enum(['base', 'small']) }),

@@ -4097,3 +4097,179 @@ h1 > span {
 .assistant-setup-toggle {
   flex-shrink: 0;
 }
+
+/* Compact, rounded composer: attachment · draft · Think · dictation · voice/send. */
+.chat-note-select.attachment-collapsed {
+  display: none;
+}
+.chatgpt-composer {
+  border-radius: 28px;
+  padding: 8px;
+  gap: 7px;
+  align-items: center;
+  background: var(--surface-alt);
+}
+.chatgpt-composer > textarea {
+  flex: 1;
+  width: 0;
+  min-width: 40px;
+  min-height: 28px;
+  padding: 4px 0;
+  font-size: 12px;
+  line-height: 1.7;
+  resize: vertical;
+}
+.composer-add,
+.composer-think,
+.composer-mic-slot .voice-mic,
+.composer-wave {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-height: 34px;
+  border-radius: 50%;
+  color: var(--text);
+  background: transparent;
+}
+.composer-add {
+  width: 30px;
+}
+.composer-think {
+  gap: 5px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  padding: 5px 9px;
+  font-size: 11px;
+}
+.composer-think.enabled {
+  color: #2674df;
+  background: #3285ff18;
+  border-color: #3285ff60;
+}
+.composer-mic-slot {
+  flex-shrink: 0;
+  display: flex;
+}
+.composer-mic-slot .voice-mic {
+  width: 30px;
+  font-size: 10px;
+}
+.composer-mic-slot .recording {
+  color: #bf374d;
+  width: auto;
+  padding: 0 5px;
+  background: #bf374d14;
+  gap: 3px;
+}
+.composer-wave {
+  background: #2782ee;
+  color: white;
+  width: 36px;
+  height: 36px;
+}
+.chatgpt-composer .chat-send {
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+}
+.composer-add:hover,
+.composer-mic-slot .voice-mic:hover {
+  background: var(--accent-soft);
+}
+.voice-conversation {
+  text-align: center;
+  padding: 12px 8px;
+}
+.voice-orb {
+  width: 110px;
+  height: 110px;
+  margin: 8px auto 22px;
+  display: grid;
+  place-items: center;
+  color: white;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 25%, #6bc5ff, #237ce7 60%, #3152b9);
+  box-shadow: 0 8px 35px #2688ec30;
+  transform: scale(calc(1 + var(--voice-level, 0) * 0.18));
+  transition: transform 100ms;
+}
+.voice-conversation h3 {
+  font-size: 20px;
+  margin-bottom: 10px;
+}
+.voice-conversation > p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.8;
+  margin: 10px 0;
+}
+.voice-conversation .voice-conversation-limits {
+  font-size: 11px;
+}
+.voice-session-clock {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  margin: 12px 0;
+}
+.voice-turn-preview {
+  margin: 12px 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-alt);
+  text-align: start;
+  max-height: 130px;
+  overflow: auto;
+}
+.voice-turn-preview > span {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.voice-turn-preview > p {
+  font-size: 12px;
+  line-height: 1.7;
+  margin-top: 5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.voice-conversation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin: 20px 0 12px;
+}
+.voice-conversation-actions .voice-start {
+  background: #2782ee;
+  color: white;
+}
+.voice-open-settings {
+  color: var(--accent);
+  font-size: 12px;
+  padding: 8px;
+  text-decoration: underline;
+}
+.voice-conversation .voice-session-privacy {
+  font-size: 10px;
+  margin-top: 18px;
+}
+.voice-session-privacy svg {
+  display: inline;
+  vertical-align: middle;
+}
+.voice-conversation .voice-conversation-error {
+  color: #bf374d;
+}
+@media (max-width: 440px) {
+  .composer-think {
+    padding: 6px;
+  }
+  .composer-think span {
+    display: none;
+  }
+  .chatgpt-composer {
+    gap: 3px;
+  }
+}
