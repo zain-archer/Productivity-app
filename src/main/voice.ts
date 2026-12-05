@@ -40,6 +40,15 @@ export class Voice {
   private controller: AbortController | null = null;
   private cancelJob: (() => void) | null = null;
   private disposed = false;
+  private pending = new Set<Promise<unknown>>();
+  private track<T>(task: Promise<T>): Promise<T> {
+    this.pending.add(task);
+    void task.then(
+      () => this.pending.delete(task),
+      () => this.pending.delete(task),
+    );
+    return task;
+  }
   private activity: VoiceStatus['busy'] = null;
   private completed = 0;
   private total = 0;
@@ -100,7 +109,7 @@ export class Voice {
       this.total = 0;
       const controller = new AbortController();
       this.controller = controller;
-      void this.download((value as { model: 'base' | 'small' }).model, controller)
+      void this.track(this.download((value as { model: 'base' | 'small' }).model, controller))
         .catch((e) => {
           this.error = e instanceof Error ? e.message : 'Download failed';
         })
@@ -118,12 +127,12 @@ export class Voice {
         const segments = speechSegments(v.text, v.language);
         if (!segments.length || !segments.some((s) => s.text.trim()))
           throw new Error('This reply has no speakable text.');
-        return await this.synthesize(segments);
+        return await this.track(this.synthesize(segments));
       }
       if (!this.supported || !fs.existsSync(this.binary))
         throw new Error('Open the installed Windows desktop app to use voice recognition.');
       const v = voiceCommands['voice.transcribe'].parse(value);
-      return await this.transcribe(Buffer.from(v.pcm, 'base64'), v.language);
+      return await this.track(this.transcribe(Buffer.from(v.pcm, 'base64'), v.language));
     } catch (e) {
       this.error = e instanceof Error ? e.message : 'Voice operation failed';
       throw e;
@@ -307,9 +316,10 @@ export class Voice {
       });
     });
   }
-  shutdown() {
+  async shutdown() {
     this.disposed = true;
     this.controller?.abort();
     this.cancelJob?.();
+    await Promise.allSettled([...this.pending]);
   }
 }

@@ -75,8 +75,17 @@ try {
   fs.mkdirSync('test-results', { recursive: true });
   fs.writeFileSync('test-results/real-voice-smoke.json', JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
+} catch (error) {
+  console.error(
+    '::error::' +
+      (error instanceof Error ? error.message : String(error))
+        .replaceAll('%', '%25')
+        .replaceAll('\r', '%0D')
+        .replaceAll('\n', '%0A'),
+  );
+  throw error;
 } finally {
-  voice.shutdown();
+  await voice.shutdown();
   store.close();
   fs.rmSync(directory, { recursive: true, force: true });
 }

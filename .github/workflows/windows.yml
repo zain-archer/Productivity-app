@@ -21,18 +21,18 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npx playwright install chromium
-      - run: npm run test:e2e
       - run: npm run prepare:voice
       - name: Test real local speech recognition and bilingual output
         run: npm run test:local-voice
         env:
           FOCUS365_WHISPER: ${{ github.workspace }}\native-voice\whisper-cli.exe
           FOCUS365_VOICE_SAMPLE: ${{ github.workspace }}\.cache\whisper-source\whisper.cpp-4979e04f5dcaccb36057e059bbaed8a2f5288315\samples\jfk.wav
+      - run: npm run test:e2e -- --reporter=list,html,github
       - run: npm run dist:win -- --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Test packaged executable offline and across restarts
-        run: npx playwright test --config playwright.electron.config.ts
+        run: npx playwright test --config playwright.electron.config.ts --reporter=list,html,github
         env:
           FOCUS365_EXECUTABLE: ${{ github.workspace }}\release\win-unpacked\FOCUS 365.exe
       - name: Install, verify shortcuts, test installed application, and uninstall

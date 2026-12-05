@@ -26,8 +26,8 @@ beforeEach(async () => {
     path.resolve('node_modules/sql.js/dist/sql-wasm.wasm'),
   );
 });
-afterEach(() => {
-  voice?.shutdown();
+afterEach(async () => {
+  await voice?.shutdown();
   store.close();
   fs.rmSync(directory, { recursive: true, force: true });
 });

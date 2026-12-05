@@ -84,9 +84,9 @@ const timer = setInterval(() => {
 app.listen(Number(process.env.FOCUS365_API_PORT || 4318), '0.0.0.0', () =>
   console.log('Local preview data service ready'),
 );
-process.on('SIGTERM', () => {
+process.on('SIGTERM', async () => {
   clearInterval(timer);
-  voice.shutdown();
+  await voice.shutdown();
   assistant.shutdown();
   store.close();
   process.exit(0);

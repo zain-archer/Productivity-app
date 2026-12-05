@@ -281,16 +281,24 @@ if (!app.requestSingleInstanceLock()) {
     })
     .catch(surface);
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', () => {
+  let shutdownStarted = false;
+  app.on('will-quit', (event) => {
+    if (shutdownStarted) return;
+    event.preventDefault();
+    shutdownStarted = true;
     if (heartbeat) clearInterval(heartbeat);
     if (wallpaperTimeout) clearTimeout(wallpaperTimeout);
-    try {
-      voice?.shutdown();
-      assistant?.shutdown();
-      store?.close();
-    } catch (e) {
-      log(e);
-    }
+    void (async () => {
+      try {
+        await voice?.shutdown();
+        assistant?.shutdown();
+        store?.close();
+      } catch (error) {
+        log(error);
+      } finally {
+        app.quit();
+      }
+    })();
   });
 }
 async function generateWallpaper() {
