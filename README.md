@@ -2,13 +2,21 @@
 
 An offline-first **Electron + React + TypeScript** desktop application for Windows. Exactly four workspace tabs: Daily Tasks, Goals, Productivity Session, and Progress Dashboard. Wallpaper and preferences live in Settings.
 
-## Delivery status
+## Download and install
 
-The application source, SQLite implementation, offline assets, automated tests, and NSIS installer configuration are included. See [the verification report](docs/TEST-REPORT.md) for executed checks and remaining platform verification. A source build is not itself a Windows installer. Do not treat the release as verified until Windows packaging and the packaged-application test pass.
+**[Download the verified Windows x64 installer ZIP](https://github.com/zain-archer/Productivity-app/actions/runs/47518260076/artifacts/15932580706)**
 
-## For everyday use
+1. Download and extract `FOCUS-365-Windows-x64.zip` (GitHub sign-in may be required).
+2. Run **`FOCUS-365-Setup-1.0.0.exe`** and complete the installer.
+3. Open **FOCUS 365** from your desktop or Start menu.
 
-When a verified Windows artifact is available, run `FOCUS-365-Setup-1.0.0.exe`, choose an installation folder, and launch **FOCUS 365** from your desktop or Start menu. The installed app does not require Node, VS Code, a terminal, a browser, an account, or internet access. This project has no code-signing certificate; Windows may show an unrecognized-publisher warning. Installer execution, shortcuts, Windows notifications and wallpaper application require Windows validation.
+The ZIP includes an installer checksum in `SHA256.txt`. This artifact is available until **2027-01-04**; keep a local copy. The installed application does not expire and requires no Node.js, VS Code, terminal, browser, account, or internet connection.
+
+The application was built and installed on Windows, both production and installed executables passed offline-use/restart tests, wallpaper apply/restore passed, shortcut creation was checked, and uninstallation passed. See the [successful Windows build](https://github.com/zain-archer/Productivity-app/actions/runs/47518260076) and [detailed verification report](docs/TEST-REPORT.md).
+
+**Signing notice:** no code-signing certificate was supplied. The installer is unsigned, and Windows may show an unrecognized-publisher warning. Verify the source and checksum before installing.
+
+## Everyday use
 
 - **Daily Tasks:** choose a date, add/edit scheduled tasks, set priorities and deadlines, repeat daily, link a goal, or switch to timeline view. Completing a task updates statistics immediately.
 - **Goals:** define measurable progress, categories and target dates. Open a goal to manage milestones and see associated tasks. Measurable goal progress is entered explicitly; completing a task does not invent progress in units such as books or kilometers.
@@ -44,7 +52,7 @@ npx playwright test --config playwright.electron.config.ts
 
 `npm run preview` starts a development-only SQLite service. Run Vite alongside it for browser inspection. The installed app uses IPC, not Express or a background web server. Browser tests have their own isolated databases.
 
-The Windows CI workflow runs checks, browser workflows, creates an installer, and tests the packaged executable offline and across process restarts. Its installer artifact includes a SHA-256 file. No release is automatically published.
+The Windows CI workflow runs checks and browser workflows, creates an installer, tests the packaged executable, installs it, checks shortcuts, repeats native tests against the installed executable, and uninstalls it. Native tests include offline renderer operations, process restart recovery, and real Windows wallpaper apply/restore. Its installer artifact includes a SHA-256 file. No GitHub release is automatically published.
 
 ## Project map
 
