@@ -156,6 +156,17 @@ export class Notebook {
     });
     return { conversation, user, assistant };
   }
+  retry(id: string): ChatMessage {
+    const message = this.store.rows<ChatMessage>('SELECT * FROM chat_messages WHERE id=?', [id])[0];
+    if (!message || message.role !== 'assistant')
+      throw new Error('Choose an assistant reply to retry.');
+    const history = this.messages(message.conversationId);
+    if (history.at(-1)?.id !== id)
+      throw new Error('Only the latest reply can be retried. Send a new follow-up instead.');
+    const reset: ChatMessage = { ...message, content: '', status: 'streaming', error: null };
+    this.updateMessage(reset);
+    return reset;
+  }
   updateMessage(m: ChatMessage) {
     this.store.transaction(() => {
       this.store.run('UPDATE chat_messages SET content=?,status=?,error=? WHERE id=?', [

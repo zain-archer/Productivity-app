@@ -11,3 +11,5 @@ playwright-report/
 .cache/
 
 playwright-electron-report/
+
+native-voice/

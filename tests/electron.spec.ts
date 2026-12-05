@@ -8,7 +8,9 @@ test('packaged desktop launches offline, enforces isolation, generates wallpaper
   const executable = process.env.FOCUS365_EXECUTABLE;
   const launch = () =>
     electron.launch({
-      ...(executable ? { executablePath: executable } : { args: ['.'] }),
+      ...(executable
+        ? { executablePath: executable, args: ['--use-fake-device-for-media-stream'] }
+        : { args: ['.', '--use-fake-device-for-media-stream'] }),
       env: { ...process.env, FOCUS365_DATA_DIR: dir },
     });
   let app: ElectronApplication | undefined;
@@ -30,6 +32,57 @@ test('packaged desktop launches offline, enforces isolation, generates wallpaper
     await expect(
       page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button'),
     ).toHaveCount(5);
+    // Synthetic Chromium device: verify real Electron permission wiring, not a physical microphone.
+    expect(
+      await page.evaluate(async () => {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          stream.getTracks().forEach((t) => t.stop());
+          return 'unexpected';
+        } catch {
+          return 'denied';
+        }
+      }),
+    ).toBe('denied');
+    await app.evaluate(({ dialog }) => {
+      const original = dialog.showMessageBox;
+      dialog.showMessageBox = ((
+        ...args: [Electron.BaseWindow, Electron.MessageBoxOptions] | [Electron.MessageBoxOptions]
+      ) => {
+        const options = args.length > 1 ? args[1] : args[0];
+        if ((options as { title?: string }).title === 'Microphone access')
+          return Promise.resolve({ response: 1, checkboxChecked: false });
+        return args.length === 2 ? original(args[0], args[1]) : original(args[0]);
+      }) as typeof dialog.showMessageBox;
+    });
+    const microphone = await page.evaluate(async () => {
+      const result = (await window.focus365!.request('voice.microphone')) as { allowed: boolean };
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      const count = stream.getAudioTracks().length;
+      stream.getTracks().forEach((t) => t.stop());
+      return {
+        allowed: result.allowed,
+        count,
+        ended: stream.getTracks().every((t) => t.readyState === 'ended'),
+      };
+    });
+    expect(microphone).toEqual({ allowed: true, count: 1, ended: true });
+    const localVoice = await page.evaluate(async () => {
+      const bridge = window.focus365!;
+      const status = (await bridge.request('voice.status')) as { engineReady: boolean };
+      const result = (await bridge.request('voice.speak', {
+        text: 'Hello دوست، آج ایک نئی بات سیکھیں۔',
+        language: 'auto',
+      })) as { wav: string };
+      return {
+        ready: status.engineReady,
+        header: atob(result.wav).slice(0, 4),
+        bytes: result.wav.length,
+      };
+    });
+    expect(localVoice.ready).toBe(true);
+    expect(localVoice.header).toBe('RIFF');
+    expect(localVoice.bytes).toBeGreaterThan(10000);
     // All future work happens without network access.
     await page.context().setOffline(true);
     await page.getByRole('button', { name: 'Add task', exact: true }).click();

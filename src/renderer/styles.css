@@ -3860,3 +3860,240 @@ h1 > span {
     min-height: 160px;
   }
 }
+/* Local bilingual voice and readable assistant answers. */
+.chat-message-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.chat-message.user .chat-message-text {
+  white-space: pre-wrap;
+}
+.chat-message-text p {
+  margin: 0 0 9px;
+}
+.chat-message-text p:last-child {
+  margin-bottom: 0;
+}
+.chat-message-text h1,
+.chat-message-text h2,
+.chat-message-text h3 {
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 13px 0 7px;
+}
+.chat-message-text ul,
+.chat-message-text ol {
+  padding-inline-start: 20px;
+  margin: 7px 0;
+}
+.chat-message-text li {
+  margin: 4px 0;
+}
+.chat-message-text pre {
+  position: relative;
+  direction: ltr;
+  text-align: left;
+  background: var(--surface-alt, #eef2f5);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 36px 10px 10px;
+  max-width: 100%;
+  overflow: auto;
+  white-space: pre;
+  font-size: 11px;
+}
+.chat-message-text code {
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+.chat-message-text pre code {
+  white-space: pre;
+}
+.chat-message-text blockquote {
+  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 10px;
+  margin: 8px 0;
+  color: var(--muted);
+}
+.chat-message-text table {
+  display: block;
+  overflow: auto;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+.chat-message-text td,
+.chat-message-text th {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+}
+.chat-link {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.code-copy {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+  font:
+    10px Inter,
+    sans-serif;
+}
+.chat-reply-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 9px;
+}
+.chat-reply-actions button {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 10px;
+  color: var(--muted);
+}
+.chat-reply-actions button:hover {
+  color: var(--accent);
+}
+.voice-controls {
+  margin-bottom: 8px;
+}
+.voice-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.voice-toolbar button,
+.voice-settings button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+  font-size: 10px;
+  padding: 5px 3px;
+}
+.voice-toolbar .voice-mic {
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--accent-soft);
+}
+.voice-toolbar .recording {
+  color: #bf374d;
+  background: #bf374d10;
+}
+.voice-settings-toggle {
+  margin-inline-start: auto;
+}
+.voice-settings {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 11px;
+  margin-top: 7px;
+  max-height: 230px;
+  overflow: auto;
+}
+.voice-settings p {
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--muted);
+  margin-bottom: 9px;
+}
+.voice-settings label {
+  display: block;
+  font-size: 10px;
+  color: var(--text);
+}
+.voice-settings select,
+.voice-settings textarea {
+  display: block;
+  width: 100%;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 6px;
+  margin: 4px 0 8px;
+  font-size: 10px;
+}
+.voice-language-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 9px;
+}
+.voice-settings .voice-autoread {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  line-height: 1.5;
+  margin: 7px 0;
+}
+.voice-ready {
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+}
+.voice-warning {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 7px;
+  color: #b16b35;
+  font-size: 10px;
+  line-height: 1.6;
+  margin: 7px 0;
+}
+.voice-settings .voice-warning {
+  color: #b16b35;
+}
+.voice-warning button {
+  flex-shrink: 0;
+}
+.voice-settings progress {
+  display: block;
+  width: 100%;
+  height: 5px;
+  margin: 7px 0;
+}
+.voice-transcript {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  margin-top: 10px;
+}
+.voice-transcript > div {
+  display: flex;
+  gap: 12px;
+}
+.voice-transcript textarea {
+  font-size: 12px;
+  line-height: 1.6;
+  min-height: 70px;
+}
+.assistant-composer {
+  max-height: 60%;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+.assistant-messages {
+  flex-shrink: 1;
+  min-height: 60px;
+}
+.assistant-composer {
+  flex-shrink: 1;
+  min-height: 160px;
+}
+.assistant-heading,
+.assistant-conversations,
+.assistant-setup-toggle {
+  flex-shrink: 0;
+}

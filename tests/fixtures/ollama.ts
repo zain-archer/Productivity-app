@@ -47,9 +47,14 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       const slow = body.messages.at(-1)?.content.includes('slow protocol fixture');
-      const chunks = slow
-        ? Array.from({ length: 40 }, () => 'A slow fixture chunk. ')
-        : ['Protocol fixture reply. ', 'Take one small step, ', 'then reflect.'];
+      const markdown = body.messages.at(-1)?.content.includes('markdown fixture');
+      const chunks = markdown
+        ? [
+            '## A clear answer\n\n- One useful idea\n- Another idea\n\n```js\nconst answer = 42;\n```\n\nاردو میں خوش آمدید۔\n\n<script>window.fixtureUnsafe=true</script>\n![remote](https://example.invalid/pixel.png)',
+          ]
+        : slow
+          ? Array.from({ length: 40 }, () => 'A slow fixture chunk. ')
+          : ['Protocol fixture reply. ', 'Take one small step, ', 'then reflect.'];
       let index = 0;
       const timer = setInterval(
         () => {

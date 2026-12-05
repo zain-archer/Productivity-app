@@ -1,6 +1,11 @@
+import { VoiceControls, type VoiceHandle } from './Voice';
+import { ChatMarkdown, copyChatText } from './ChatMarkdown';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   MessageCircle,
+  Copy,
+  RotateCcw,
+  Volume2,
   X,
   Plus,
   Trash2,
@@ -72,7 +77,8 @@ export function ChatAssistant({
     scroll = useRef<HTMLDivElement>(null),
     input = useRef<HTMLTextAreaElement>(null),
     initialized = useRef(false),
-    openRef = useRef(open);
+    openRef = useRef(open),
+    voice = useRef<VoiceHandle>(null);
   openRef.current = open;
   const fail = (e: unknown) =>
     setError(e instanceof Error ? e.message : 'The local assistant could not complete this action');
@@ -142,6 +148,13 @@ export function ChatAssistant({
     () =>
       bridge.subscribeChat((event: ChatEvent) => {
         if (event.type === 'message') {
+          if (
+            event.message.status === 'complete' &&
+            event.message.role === 'assistant' &&
+            openRef.current &&
+            selectedRef.current === event.message.conversationId
+          )
+            voice.current?.read(event.message.id, event.message.content, true);
           if (selectedRef.current === event.message.conversationId)
             setMessages((old) => mergeMessages(old, [event.message]));
           if (event.message.status !== 'streaming' && openRef.current) void list().catch(fail);
@@ -190,6 +203,7 @@ export function ChatAssistant({
     }
   }
   async function send() {
+    voice.current?.stop();
     if (!text.trim() || busy || operation || !ready) return;
     setSending(true);
     setError('');
@@ -293,7 +307,10 @@ export function ChatAssistant({
       </div>
       <button
         className="assistant-setup-toggle"
-        onClick={() => setSetup(!setup)}
+        onClick={() => {
+          voice.current?.closeSettings();
+          setSetup(!setup);
+        }}
         aria-expanded={setup}
       >
         <span>
@@ -510,7 +527,7 @@ export function ChatAssistant({
             </div>
             <h3>A fresh perspective.</h3>
             <p>Break down a goal, think through a note, or ask something you’re curious about.</p>
-            {['Help me plan a focused day', 'How can I build a consistent habit?'].map((prompt) => (
+            {['Explain a tricky concept simply', 'اردو میں ایک مختصر کہانی لکھیں'].map((prompt) => (
               <button
                 key={prompt}
                 onClick={() => {
@@ -524,7 +541,7 @@ export function ChatAssistant({
             ))}
           </div>
         )}
-        {messages.map((message) => (
+        {messages.map((message, index) => (
           <article key={message.id} className={`chat-message ${message.role}`}>
             <div className="chat-speaker">
               {message.role === 'assistant' ? <Bot size={15} /> : <User size={14} />}
@@ -545,8 +562,14 @@ export function ChatAssistant({
                 <p>{message.noteContent}</p>
               </details>
             )}
-            <div className="chat-message-text">
-              {message.content ||
+            <div className="chat-message-text" dir="auto">
+              {(message.content ? (
+                message.role === 'assistant' ? (
+                  <ChatMarkdown text={message.content} />
+                ) : (
+                  message.content
+                )
+              ) : null) ||
                 (message.status === 'streaming' ? (
                   <span className="thinking">
                     <Loader2 size={13} className="spin" />
@@ -567,6 +590,66 @@ export function ChatAssistant({
             {message.status === 'interrupted' && (
               <span className="chat-message-state">Interrupted · send a follow-up to continue</span>
             )}
+            <div className="chat-reply-actions">
+              {message.content && (
+                <button
+                  type="button"
+                  aria-label="Copy message"
+                  onClick={() => void copyChatText(message.content)}
+                >
+                  <Copy size={12} /> Copy
+                </button>
+              )}
+              {message.role === 'assistant' &&
+                message.content &&
+                message.status !== 'streaming' && (
+                  <button
+                    type="button"
+                    aria-label="Read reply aloud"
+                    onClick={() => voice.current?.read(message.id, message.content)}
+                  >
+                    <Volume2 size={12} /> Read aloud
+                  </button>
+                )}
+              {message.role === 'assistant' &&
+                index === messages.length - 1 &&
+                message.status !== 'streaming' && (
+                  <button
+                    type="button"
+                    disabled={busy || operation}
+                    aria-label="Retry latest reply"
+                    onClick={async () => {
+                      try {
+                        voice.current?.stop();
+                        setSending(true);
+                        setMessages((old) =>
+                          old.map((m) =>
+                            m.id === message.id
+                              ? { ...m, content: '', status: 'streaming', error: null }
+                              : m,
+                          ),
+                        );
+                        const result = (await bridge.request('chat.retry', { id: message.id })) as {
+                          message: ChatMessage;
+                        };
+                        setMessages((old) => mergeMessages(old, [result.message]));
+                        const history = (await bridge.request('chat.history', {
+                          id: message.conversationId,
+                        })) as ChatMessage[];
+                        if (selectedRef.current === message.conversationId)
+                          setMessages((old) => mergeMessages(old, history));
+                        await check();
+                      } catch (e) {
+                        fail(e);
+                      } finally {
+                        setSending(false);
+                      }
+                    }}
+                  >
+                    <RotateCcw size={12} /> Retry
+                  </button>
+                )}
+            </div>
             {message.role === 'assistant' && message.content && message.status !== 'streaming' && (
               <button
                 className="chat-save-note"
@@ -623,6 +706,26 @@ export function ChatAssistant({
           void send();
         }}
       >
+        <VoiceControls
+          ref={voice}
+          onExpand={() => setSetup(false)}
+          open={open}
+          scope={selected}
+          disabled={busy || operation}
+          onTranscript={(value) => {
+            const next = [text, value].filter(Boolean).join('\n');
+            if (next.length > 4000) {
+              useApp
+                .getState()
+                .notify(
+                  'Transcript plus draft exceeds 4,000 characters. Shorten one before inserting.',
+                );
+              return false;
+            }
+            setText(next);
+            return true;
+          }}
+        />
         <label className="chat-note-select">
           <Paperclip size={13} />
           <select
@@ -658,6 +761,7 @@ export function ChatAssistant({
           <textarea
             ref={input}
             aria-label="Message Focus"
+            dir="auto"
             rows={2}
             maxLength={4000}
             placeholder={ready ? 'What’s on your mind?' : 'Set up your local model to get started…'}

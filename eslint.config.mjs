@@ -8,6 +8,7 @@ export default ts.config(
       'dist-electron/**',
       'node_modules/**',
       'release/**',
+      'native-voice/**',
       'playwright-report/**',
       'test-results/**',
     ],

@@ -2,7 +2,7 @@ name: Windows desktop quality & installer
 on:
   workflow_dispatch:
   push:
-    branches: ['arena/c05f1738-productivity-app']
+    branches: ['arena/a91f3936-productivity-app']
   pull_request:
 permissions:
   contents: read
@@ -22,6 +22,12 @@ jobs:
       - run: npm test
       - run: npx playwright install chromium
       - run: npm run test:e2e
+      - run: npm run prepare:voice
+      - name: Test real local speech recognition and bilingual output
+        run: npm run test:local-voice
+        env:
+          FOCUS365_WHISPER: ${{ github.workspace }}\native-voice\whisper-cli.exe
+          FOCUS365_VOICE_SAMPLE: ${{ github.workspace }}\.cache\whisper-source\whisper.cpp-4979e04f5dcaccb36057e059bbaed8a2f5288315\samples\jfk.wav
       - run: npm run dist:win -- --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
