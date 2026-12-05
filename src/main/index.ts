@@ -298,7 +298,9 @@ if (!app.requestSingleInstanceLock()) {
       } catch (error) {
         log(error);
       } finally {
-        app.quit();
+        // Let Electron unwind the prevented will-quit event and reset its native
+        // is_quitting flag before requesting the final, clean shutdown.
+        setImmediate(() => app.quit());
       }
     })();
   });
