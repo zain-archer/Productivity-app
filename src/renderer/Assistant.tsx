@@ -1,6 +1,15 @@
+import { VoiceConversation } from './VoiceConversation';
+import { assertActive, aborted, type VoiceReply } from './voice-session';
+import { VoiceControls, type VoiceHandle } from './Voice';
+import { ChatMarkdown, copyChatText } from './ChatMarkdown';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AudioLines,
+  Lightbulb,
   MessageCircle,
+  Copy,
+  RotateCcw,
+  Volume2,
   X,
   Plus,
   Trash2,
@@ -57,6 +66,9 @@ export function ChatAssistant({
   const [runtime, setRuntime] = useState<AssistantStatus | null>(null),
     [settings, setSettings] = useState<AssistantSettings>(defaultAssistantSettings),
     [setup, setSetup] = useState(false),
+    [voiceMode, setVoiceMode] = useState(false),
+    [attachmentsOpen, setAttachmentsOpen] = useState(false),
+    [micTarget, setMicTarget] = useState<HTMLDivElement | null>(null),
     [checking, setChecking] = useState(false),
     [operation, setOperation] = useState(false),
     [conversations, setConversations] = useState<Conversation[]>([]),
@@ -72,8 +84,16 @@ export function ChatAssistant({
     scroll = useRef<HTMLDivElement>(null),
     input = useRef<HTMLTextAreaElement>(null),
     initialized = useRef(false),
-    openRef = useRef(open);
+    openRef = useRef(open),
+    voice = useRef<VoiceHandle>(null),
+    voiceModeRef = useRef(false),
+    voiceReplyIds = useRef(new Set<string>()),
+    voicePending = useRef(false);
+  voiceModeRef.current = voiceMode;
   openRef.current = open;
+  useEffect(() => {
+    if (!open) setVoiceMode(false);
+  }, [open]);
   const fail = (e: unknown) =>
     setError(e instanceof Error ? e.message : 'The local assistant could not complete this action');
   const list = useCallback(async () => {
@@ -142,6 +162,16 @@ export function ChatAssistant({
     () =>
       bridge.subscribeChat((event: ChatEvent) => {
         if (event.type === 'message') {
+          if (
+            event.message.status === 'complete' &&
+            event.message.role === 'assistant' &&
+            openRef.current &&
+            !voiceModeRef.current &&
+            !voicePending.current &&
+            !voiceReplyIds.current.has(event.message.id) &&
+            selectedRef.current === event.message.conversationId
+          )
+            voice.current?.read(event.message.id, event.message.content, true);
           if (selectedRef.current === event.message.conversationId)
             setMessages((old) => mergeMessages(old, [event.message]));
           if (event.message.status !== 'streaming' && openRef.current) void list().catch(fail);
@@ -161,12 +191,12 @@ export function ChatAssistant({
   useEffect(() => {
     if (open) {
       const onKey = (e: KeyboardEvent) => {
-        if (e.key === 'Escape' && !deleting) onClose();
+        if (e.key === 'Escape' && !deleting && !voiceMode) onClose();
       };
       window.addEventListener('keydown', onKey);
       return () => window.removeEventListener('keydown', onKey);
     }
-  }, [open, onClose, deleting]);
+  }, [open, onClose, deleting, voiceMode]);
   const downloadActive =
       !!runtime?.download && !['success', 'error', 'cancelled'].includes(runtime.download.status),
     active = runtime?.active,
@@ -189,7 +219,62 @@ export function ChatAssistant({
       setOperation(false);
     }
   }
+  async function voiceTurn(content: string, signal: AbortSignal): Promise<VoiceReply> {
+    assertActive(signal);
+    voicePending.current = true;
+    let ownedMessage: string | null = null;
+    const stop = () => {
+      if (ownedMessage) {
+        ownedMessage = null;
+        void bridge.request('chat.stop').catch(() => {});
+      }
+    };
+    signal.addEventListener('abort', stop, { once: true });
+    try {
+      const result = (await bridge.request('chat.send', {
+        conversationId: selectedRef.current,
+        content,
+        noteId: null,
+      })) as { conversation: Conversation; user: ChatMessage; assistant: ChatMessage };
+      ownedMessage = result.assistant.id;
+      voiceReplyIds.current.add(result.assistant.id);
+      if (signal.aborted) {
+        stop();
+        throw aborted();
+      }
+      selectedRef.current = result.conversation.id;
+      setSelected(result.conversation.id);
+      setMessages((old) => mergeMessages(old, [result.user, result.assistant]));
+      const deadline = Date.now() + 4 * 60000;
+      while (Date.now() < deadline) {
+        assertActive(signal);
+        const saved = (await bridge.request('chat.history', {
+          id: result.conversation.id,
+        })) as ChatMessage[];
+        assertActive(signal);
+        setMessages((old) => mergeMessages(old, saved));
+        const reply = saved.find((m) => m.id === ownedMessage);
+        if (reply && reply.status !== 'streaming') {
+          ownedMessage = null;
+          await list();
+          if (reply.status !== 'complete' || !reply.content.trim())
+            throw new Error(reply.error || 'The reply did not complete. Start again to continue.');
+          return { id: reply.id, content: reply.content };
+        }
+        await new Promise<void>((resolve) => setTimeout(resolve, 300));
+      }
+      stop();
+      throw new Error('The local reply took too long. Voice conversation stopped.');
+    } catch (error) {
+      stop();
+      throw error;
+    } finally {
+      voicePending.current = false;
+      signal.removeEventListener('abort', stop);
+    }
+  }
   async function send() {
+    voice.current?.stop();
     if (!text.trim() || busy || operation || !ready) return;
     setSending(true);
     setError('');
@@ -293,7 +378,10 @@ export function ChatAssistant({
       </div>
       <button
         className="assistant-setup-toggle"
-        onClick={() => setSetup(!setup)}
+        onClick={() => {
+          voice.current?.closeSettings();
+          setSetup(!setup);
+        }}
         aria-expanded={setup}
       >
         <span>
@@ -510,7 +598,7 @@ export function ChatAssistant({
             </div>
             <h3>A fresh perspective.</h3>
             <p>Break down a goal, think through a note, or ask something you’re curious about.</p>
-            {['Help me plan a focused day', 'How can I build a consistent habit?'].map((prompt) => (
+            {['Explain a tricky concept simply', 'اردو میں ایک مختصر کہانی لکھیں'].map((prompt) => (
               <button
                 key={prompt}
                 onClick={() => {
@@ -524,7 +612,7 @@ export function ChatAssistant({
             ))}
           </div>
         )}
-        {messages.map((message) => (
+        {messages.map((message, index) => (
           <article key={message.id} className={`chat-message ${message.role}`}>
             <div className="chat-speaker">
               {message.role === 'assistant' ? <Bot size={15} /> : <User size={14} />}
@@ -545,8 +633,14 @@ export function ChatAssistant({
                 <p>{message.noteContent}</p>
               </details>
             )}
-            <div className="chat-message-text">
-              {message.content ||
+            <div className="chat-message-text" dir="auto">
+              {(message.content ? (
+                message.role === 'assistant' ? (
+                  <ChatMarkdown text={message.content} />
+                ) : (
+                  message.content
+                )
+              ) : null) ||
                 (message.status === 'streaming' ? (
                   <span className="thinking">
                     <Loader2 size={13} className="spin" />
@@ -567,6 +661,66 @@ export function ChatAssistant({
             {message.status === 'interrupted' && (
               <span className="chat-message-state">Interrupted · send a follow-up to continue</span>
             )}
+            <div className="chat-reply-actions">
+              {message.content && (
+                <button
+                  type="button"
+                  aria-label="Copy message"
+                  onClick={() => void copyChatText(message.content)}
+                >
+                  <Copy size={12} /> Copy
+                </button>
+              )}
+              {message.role === 'assistant' &&
+                message.content &&
+                message.status !== 'streaming' && (
+                  <button
+                    type="button"
+                    aria-label="Read reply aloud"
+                    onClick={() => voice.current?.read(message.id, message.content)}
+                  >
+                    <Volume2 size={12} /> Read aloud
+                  </button>
+                )}
+              {message.role === 'assistant' &&
+                index === messages.length - 1 &&
+                message.status !== 'streaming' && (
+                  <button
+                    type="button"
+                    disabled={busy || operation}
+                    aria-label="Retry latest reply"
+                    onClick={async () => {
+                      try {
+                        voice.current?.stop();
+                        setSending(true);
+                        setMessages((old) =>
+                          old.map((m) =>
+                            m.id === message.id
+                              ? { ...m, content: '', status: 'streaming', error: null }
+                              : m,
+                          ),
+                        );
+                        const result = (await bridge.request('chat.retry', { id: message.id })) as {
+                          message: ChatMessage;
+                        };
+                        setMessages((old) => mergeMessages(old, [result.message]));
+                        const history = (await bridge.request('chat.history', {
+                          id: message.conversationId,
+                        })) as ChatMessage[];
+                        if (selectedRef.current === message.conversationId)
+                          setMessages((old) => mergeMessages(old, history));
+                        await check();
+                      } catch (e) {
+                        fail(e);
+                      } finally {
+                        setSending(false);
+                      }
+                    }}
+                  >
+                    <RotateCcw size={12} /> Retry
+                  </button>
+                )}
+            </div>
             {message.role === 'assistant' && message.content && message.status !== 'streaming' && (
               <button
                 className="chat-save-note"
@@ -623,7 +777,30 @@ export function ChatAssistant({
           void send();
         }}
       >
-        <label className="chat-note-select">
+        <VoiceControls
+          ref={voice}
+          micTarget={micTarget}
+          onExpand={() => setSetup(false)}
+          open={open}
+          scope={selected}
+          disabled={busy || operation}
+          onTranscript={(value) => {
+            const next = [text, value].filter(Boolean).join('\n');
+            if (next.length > 4000) {
+              useApp
+                .getState()
+                .notify(
+                  'Transcript plus draft exceeds 4,000 characters. Shorten one before inserting.',
+                );
+              return false;
+            }
+            setText(next);
+            return true;
+          }}
+        />
+        <label
+          className={`chat-note-select ${attachmentsOpen || noteId ? '' : 'attachment-collapsed'}`}
+        >
           <Paperclip size={13} />
           <select
             aria-label="Attach note to message"
@@ -654,13 +831,24 @@ export function ChatAssistant({
             shortened for the model.
           </p>
         )}
-        <div className="chat-input-wrap">
+        <div className="chat-input-wrap chatgpt-composer">
+          <button
+            type="button"
+            className="composer-add"
+            aria-label="Add attachment"
+            aria-expanded={attachmentsOpen}
+            title="Attach a saved note"
+            onClick={() => setAttachmentsOpen(!attachmentsOpen)}
+          >
+            <Plus size={20} />
+          </button>
           <textarea
             ref={input}
             aria-label="Message Focus"
-            rows={2}
+            dir="auto"
+            rows={1}
             maxLength={4000}
-            placeholder={ready ? 'What’s on your mind?' : 'Set up your local model to get started…'}
+            placeholder={ready ? 'Ask Focus' : 'Set up your local model to get started…'}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
@@ -670,7 +858,37 @@ export function ChatAssistant({
               }
             }}
           />
-          {active ? (
+          <button
+            type="button"
+            className={`composer-think ${settings.responseTokens === 512 ? 'enabled' : ''}`}
+            aria-label="Think — longer response budget"
+            aria-pressed={settings.responseTokens === 512}
+            title="Longer response: 512 tokens instead of 256. Not a separate reasoning model; may be slower."
+            disabled={busy || operation}
+            onClick={() =>
+              void saveSettings({ responseTokens: settings.responseTokens === 512 ? 256 : 512 })
+            }
+          >
+            <Lightbulb size={15} />
+            <span>Think</span>
+          </button>
+          <div className="composer-mic-slot" ref={setMicTarget} />
+          {!active && !text.trim() ? (
+            <button
+              type="button"
+              className="composer-wave"
+              aria-label="Open voice conversation"
+              title="Voice conversation"
+              disabled={!ready || busy || operation}
+              onClick={() => {
+                voice.current?.stop();
+                voice.current?.closeSettings();
+                setVoiceMode(true);
+              }}
+            >
+              <AudioLines size={20} />
+            </button>
+          ) : active ? (
             <button
               type="button"
               className="chat-send stop"
@@ -708,6 +926,16 @@ export function ChatAssistant({
           Local AI can make mistakes. First replies may take longer while the model loads.
         </p>
       </form>
+      {voiceMode && (
+        <VoiceConversation
+          onTurn={voiceTurn}
+          onClose={() => setVoiceMode(false)}
+          onSettings={() => {
+            setVoiceMode(false);
+            voice.current?.openSettings();
+          }}
+        />
+      )}
       {deleting && selected && (
         <Modal
           title="Delete this conversation?"

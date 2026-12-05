@@ -73,6 +73,37 @@ describe('strictly local assistant transport', () => {
     expect(events.some((e) => e.type === 'message')).toBe(true);
     expect(events.at(-1)).toEqual({ type: 'activity', active: null });
   });
+  it('retries only the latest reply without duplicating the user prompt', async () => {
+    let attempt = 0;
+    assistant = new Assistant(service.notebook, async () =>
+      response([
+        {
+          message: { content: ++attempt === 1 ? 'First answer.' : 'A different answer.' },
+          done: true,
+        },
+      ]),
+    );
+    const result = (await assistant.execute('chat.send', {
+      conversationId: null,
+      content: 'اردو میں جواب دیں',
+      noteId: null,
+    })) as { conversation: { id: string } };
+    await settled();
+    const original = service.notebook.messages(result.conversation.id);
+    await assistant.execute('chat.retry', { id: original[1].id });
+    await settled();
+    const retried = service.notebook.messages(result.conversation.id);
+    expect(retried).toHaveLength(2);
+    expect(retried[1].id).toBe(original[1].id);
+    expect(retried[1].content).toBe('A different answer.');
+    await assistant.execute('chat.send', {
+      conversationId: result.conversation.id,
+      content: 'Explain more',
+      noteId: null,
+    });
+    await settled();
+    await expect(assistant.execute('chat.retry', { id: original[1].id })).rejects.toThrow('latest');
+  });
   it('parses pretty JSON model lists and excludes cloud or unapproved models', async () => {
     assistant = new Assistant(
       service.notebook,

@@ -30,7 +30,11 @@ export function Modal({
     const first = ref.current?.querySelector<HTMLElement>('input,button,select,textarea');
     first?.focus();
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeRef.current();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation(); // Do not also dismiss the drawer behind this modal.
+        closeRef.current();
+      }
       if (e.key === 'Tab') {
         const elements = Array.from(
           ref.current?.querySelectorAll<HTMLElement>(

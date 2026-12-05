@@ -11,7 +11,7 @@ $startShortcut = Get-ChildItem -Path ([Environment]::GetFolderPath('Programs')) 
 if (-not $desktopShortcut) { throw 'Desktop shortcut was not created' }
 if (-not $startShortcut) { throw 'Start menu shortcut was not created' }
 $env:FOCUS365_EXECUTABLE = $exe
-npx playwright test --config playwright.electron.config.ts
+npx playwright test --config playwright.electron.config.ts --reporter=list,html,github
 if ($LASTEXITCODE -ne 0) { throw 'Installed application test failed' }
 $uninstaller = Join-Path $destination 'Uninstall FOCUS 365.exe'
 if (-not (Test-Path $uninstaller)) { throw 'Uninstaller not found' }

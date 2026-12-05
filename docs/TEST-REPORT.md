@@ -1,4 +1,94 @@
-# Verification report — FOCUS 365 1.1.0
+## 1.2.1 composer follow-up — verified Windows delivery
+
+New controls follow the user's supplied composer reference. Added a bounded half-duplex voice-session state machine, silence/energy gate, explicit session disclosure/native consent, muted processing/playback, auto-send only inside the opted-in conversation, and cleanup/late-result guards. Dictation retains review/edit/Use transcript and manual Send. Think honestly toggles the existing response-token budget.
+
+Local unit suite: **99 passed** (including nine new session/gate tests). **All eight browser workflows passed**. Typecheck, ESLint, production build and whitespace checks passed. Composer controls were checked within bounds with no horizontal overflow at 1440×900, 1366×768, 1024×768 and 800×650. Windows real speech recognition/TTS, production package and restart, installed app and restart, native conversation-consent wording/audio permission checks, installer/shortcuts, wallpaper apply/restore and uninstall all passed. Actual CPU-only local chat inference also passed. The 1.2.0 results below remain historical and are not proof for the new source.
+
+- Tested application source: `0b831f5b6033b5af862bd658d1998f0944abbaab`. Later delivery-report commits are documentation only.
+- Successful Windows and CPU inference run: https://github.com/zain-archer/Productivity-app/actions/runs/47548556002
+- Installer artifact: https://github.com/zain-archer/Productivity-app/actions/runs/47548556002/artifacts/15944742730 — contains `FOCUS-365-Setup-1.2.1.exe` and `SHA256.txt` (EXE checksum). ZIP: 159,483,568 bytes; archive SHA-256 `cecdd7b4375d805158712864066b4defc10d2ef729031356ee8992264ed729c7`. This archive digest is not the EXE checksum. Expires 2027-01-04T17:38:55Z.
+- Quality reports artifact: `15944374220`; real CPU-model report: `15944910666`.
+- Native Windows permission tests use the real handlers and synthetic Chromium microphone, with the user's consent decision stubbed. Both packaged and installed checks verify that conversation consent says speech sends automatically and lasts up to five minutes. No physical microphone/speaker or target-laptop performance benchmark is claimed.
+- Restored pinned native speech binaries from the CI cache; the actual recognizer and output engine were exercised again, not replaced by fixture results. CI emitted only nonblocking GitHub Action runtime deprecation notices.
+
+New browser coverage uses a **synthetic oscillator microphone and mocked ASR**, the test-only Ollama protocol fixture, and **real local bundled TTS**: explicit start/native permission request payload, no listening upon dialog open, automatic turn sending, microphone muted through spoken reply, next-turn listening, End/Escape track release, denied consent and late-result suppression. This is not a physical microphone/noise/Urdu accuracy benchmark or a proof of real model answer quality. The native Windows smoke separately exercises the actual Electron permission handler and the real Whisper/TTS check remains required.
+
+---
+
+# Verification report — FOCUS 365 1.2.0
+
+**Verified on 2026-12-05.** Final application source commit: `379cfcd769c1479a60598ba21bf9395ee36c2c8e`. Subsequent documentation-only commits do not change the installer.
+
+## Current download — includes bilingual voice
+
+[Download the verified Windows x64 installer ZIP](https://github.com/zain-archer/Productivity-app/actions/runs/47542493728/artifacts/15942531178)
+
+- Actual NSIS installer: `FOCUS-365-Setup-1.2.0.exe`, plus installer `SHA256.txt`.
+- GitHub artifact: `FOCUS-365-Windows-x64`, **159,478,155 bytes**.
+- ZIP archive digest: `sha256:4e4b9cdeb470b6d3fcc3dc46bb8c355436243a29ae23e8cdfc224d9cbe0605f8`. This is the ZIP digest, not the EXE checksum in SHA256.txt.
+- Artifact expires **2027-01-04 16:38 UTC**. GitHub sign-in may be required; keep a local copy. The installed app does not expire.
+- Installer remains **unsigned**. Windows may show an unknown-publisher / SmartScreen warning. Verify source and checksum.
+
+[Successful final workflow](https://github.com/zain-archer/Productivity-app/actions/runs/47542493728): Windows job `145743676498` and real local chat inference job `145743676230` both passed. All browser workflows passed; the explicit browser-failure gate was correctly skipped. Non-blocking CI cache/deprecated-action-runtime warnings do not change the test results.
+
+## Executed checks
+
+| Check | Result | Scope |
+|---|---|---|
+| Strict TypeScript / ESLint | PASS | Main, preload, renderer, scripts and tests |
+| Unit / integration / UI | **90 passed**, 6 files | Original 79, 10 new voice tests and 1 new retry test; run locally and on Windows |
+| Browser workflows | **6 passed** on final Windows source | Original workflows plus bilingual formatting/speech/settings and microphone-capture protocol; full Linux suite also passed during development, with changed voice workflows rerun locally |
+| Production build | PASS | Renderer, Electron main and sandboxed preload |
+| Pinned-source native speech build | PASS | whisper.cpp v1.8.2 CPU CLI, static runtime configuration, normal Windows build tooling |
+| Real Windows recognition | PASS | Actual checksum-verified Base multilingual weights downloaded through Voice controller; actual JFK English sample transcribed on CPU, output asserts “country” |
+| Real offline speech output | PASS | Actual eSpeak-NG engine generates nonempty RIFF/WAV for English and Urdu; mixed-script output also covered locally and in native app |
+| Real local chat inference | PASS | Actual local Ollama + Qwen 2.5 1.5B, CPU-only app controller, completed reply saved in SQLite |
+| Packaged desktop native test | PASS | Actual production executable, voice worker/resources, audio permission denial and explicit grant with synthetic device, track release, offline data workflow, full restart |
+| Installation / installed native test | PASS | Actual NSIS install, Desktop/Start menu shortcuts, repeated native test against installed executable |
+| Wallpaper / uninstall | PASS | Actual PNG, Windows normal-desktop apply/restore, uninstaller and executable removal |
+| Dependency audit | PASS | `npm audit`: 0 known vulnerabilities when run locally |
+| Layout inspection | PASS | Voice setup and send control checked at 1440×900, 1366×768, 1024×768 and 800×650 |
+| Whitespace | PASS | `git diff --check` |
+
+## Voice and conversation coverage
+
+- Real English, Urdu and mixed-script speech synthesis with no HTTP calls; real PCM WAV validation, sample rate and nonempty audio data checks.
+- Bounded audio/text payloads; silence rejection; fixed-language/model enums; fixed download source and HTTPS redirect allowlist; checksum rejection and incomplete-file cleanup; cancellation and singleton voice work.
+- Voice preferences survive persistence/JSON roundtrips; old exports get safe defaults with auto-read off.
+- Recording tests use generated audio and a recognizer **protocol fixture**, never a real user microphone. They verify explicit permission request, track release, stopping on panel close, editable Urdu transcript review, and no automatic chat send.
+- Formatted multilingual answers, headings/lists/fenced code, safe HTML omission, no remote-image fetch, clipboard content, latest-reply retry without duplicated user messages, spoken output playback path, stop, and preference reload.
+- Finished audio playback no longer sends an unrelated global voice-cancel command, so it cannot accidentally abort a background speech-model download.
+- Retry of an older response is rejected. Retrying reuses the original prompt and attachment, replaces the latest answer, and persists the new result.
+- General-purpose, language-aware assistant instructions improve interaction, not the weights or intelligence of the local model.
+
+## Issues caught and corrected during validation
+
+- Native source archive extraction was incompatible with the runner's Windows PowerShell/.NET combination; the build now uses Windows' built-in tar, pinned source and explicit CMake policy/runtime options.
+- A Windows-hosted browser preview incorrectly inherited “Windows desktop supported”; it now explicitly disables microphone-hosting/model setup regardless of preview server OS.
+- Fast successive voice preference edits are now optimistic in the interface but serialized for persistence, with saved/saving feedback and errors handled without unhandled rejections.
+- Native quit must wait for voice cancellation/file cleanup without closing SQLite while an unsaved-note close is cancelled. Cleanup now runs at will-quit, drains local work, then defers the final quit to the next event-loop turn so Electron can unwind its prevented native quit event. Packaged and installed restart tests pass.
+- Native microphone checks validate the exact trusted document and main frame rather than relying on file-origin string formatting. Audio-only permission is denied until an explicit, short-lived consent lease exists.
+- Native test deadlines/progress annotations expose failures instead of leaving a hung teardown. CI still fails if browser checks fail, even while allowing later native diagnostics to run.
+
+## Evidence and limits
+
+The `Test real local speech recognition and bilingual output` workflow step executes `scripts/real-voice-smoke.ts`. It downloads actual Base weights, runs the actual whisper.cpp CLI through the production Voice controller, validates a real English sample transcript, and generates actual English and Urdu WAV audio. The step prints the recognition/timing/audio-size report in its log. Its assertions passed, separate from the fixture-based browser transcription check.
+
+The packaged and installed tests use Chromium's synthetic microphone device. For voice they stub **only the native consent dialog decision**, not the Electron permission handlers, media stream lifecycle, local speech engine, IPC, database or restart behavior. The baseline wallpaper save-dialog path selection is also stubbed; actual PNG writing/apply/restore remains exercised. Both denial before consent and allowed audio after consent pass. They do not establish physical microphone quality or audible speaker output.
+
+The Linux real-chat job is distinct from Windows speech and installation verification. No exact hardware inference latency is quoted: response speed, Urdu/mixed-speech recognition accuracy, Roman Urdu pronunciation, human speech intelligibility, and sustained performance on the user's Ryzen 5 4500U remain **unmeasured**. Base recognition can be weak for Urdu; Small may help at the cost of speed. Bundled eSpeak-NG output is deliberately described as synthetic/mechanical, not a natural cloud voice. The local model is not ChatGPT and does not gain hosted-frontier-model capability from a UI/prompt change.
+
+Speech recognition weights require a separate one-time internet download. Spoken output is bundled. Ollama and its chat model still need their existing setup. After these downloads, all inference is local with no API keys or API fees. Notes/chat/voice preferences are in SQLite; speech/chat weights are external and not included in backups. No always-on microphone, cloud recognition or cloud speech fallback is used. OS termination can leave OS-temp recognition audio; normal completion/cancellation/quit cleans it up.
+
+A physical 1.1-installed-user-data → 1.2 installer upgrade, Windows microphone privacy settings on the user's machine, visible toast notifications, all DPI/multi-monitor layouts, and long-duration/disk-failure survival are not established by these checks. App identity/data path are stable; backups remain essential. The prior baseline restrictions below still apply where not superseded.
+
+[Voice setup/privacy guide](VOICE-ASSISTANT.md) · [Voice third-party licenses/source](VOICE-THIRD-PARTY.md)
+
+---
+
+Historical reports follow. Their older installer links do **not** include voice; use version 1.2 above.
+
+# Historical verification — FOCUS 365 1.1.0
 
 **Verified on 2026-12-05.** Application source commit: `47e7f92630b004fc0e3b8bd9bea6409139b30336`. Subsequent documentation-only changes do not change this installer.
 

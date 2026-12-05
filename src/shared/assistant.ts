@@ -92,6 +92,8 @@ export type AssistantStatus = {
   download: ModelProgress | null;
 };
 export const assistantCommands = {
+  'chat.copy': z.object({ text: z.string().max(40000) }),
+  'chat.retry': z.object({ id: z.string().uuid() }),
   'note.save': noteSchema.extend({ expectedUpdatedAt: z.number().finite().nullable() }),
   'note.delete': z.object({ id: z.string().uuid() }),
   'chat.list': z.object({}),

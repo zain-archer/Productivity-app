@@ -1,3 +1,4 @@
+import { voiceCommands } from './voice';
 import { assistantCommands, type Note, type ChatEvent } from './assistant';
 import { z } from 'zod';
 export function localDate(d = new Date()): string {
@@ -171,6 +172,7 @@ export type State = {
 };
 export const commands = {
   ...assistantCommands,
+  ...voiceCommands,
   state: z.object({}),
   'task.save': taskSchema,
   'task.delete': z.object({ id, series: z.boolean().default(false) }),

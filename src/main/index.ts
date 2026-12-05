@@ -1,5 +1,17 @@
+import { Voice } from './voice';
+import type { voiceCommands } from '../shared/voice';
 import { Assistant } from './assistant';
-import { app, BrowserWindow, ipcMain, dialog, Notification, Menu, screen, shell } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  dialog,
+  Notification,
+  Menu,
+  screen,
+  shell,
+  clipboard,
+} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -13,9 +25,11 @@ let window: BrowserWindow | null = null,
   store: Store | undefined,
   service: Service,
   assistant: Assistant | undefined,
+  voice: Voice | undefined,
   heartbeat: ReturnType<typeof setInterval> | undefined,
   wallpaperTimeout: ReturnType<typeof setTimeout> | undefined;
 let wallpaperBusy = false;
+let microphoneLeaseUntil = 0;
 const userData = () => process.env.FOCUS365_DATA_DIR || app.getPath('userData');
 function log(error: unknown) {
   const message = `${new Date().toISOString()} ${error instanceof Error ? error.stack : String(error)}\n`;
@@ -52,7 +66,26 @@ if (!app.requestSingleInstanceLock()) {
         store = await Store.open(path.join(userData(), 'focus365.sqlite'), wasm);
         service = new Service(store);
         assistant = new Assistant(service.notebook);
+        const voiceResources = app.isPackaged
+          ? path.join(process.resourcesPath, 'voice')
+          : path.join(app.getAppPath(), 'native-voice');
+        voice = new Voice(
+          store,
+          path.join(userData(), 'speech-models'),
+          path.join(voiceResources, 'whisper-cli.exe'),
+          app.isPackaged
+            ? path.join(voiceResources, 'speech-worker.mjs')
+            : path.join(app.getAppPath(), 'scripts/speech-worker.mjs'),
+          app.isPackaged
+            ? path.join(voiceResources, 'espeak/espeak-ng.js')
+            : path.join(
+                app.getAppPath(),
+                'node_modules/@echogarden/espeak-ng-emscripten/espeak-ng.js',
+              ),
+        );
         service.beforeImport = () => {
+          if (voice?.status().busy)
+            throw new Error('Finish or cancel the current voice operation before replacing data.');
           if (assistant?.isBusy())
             throw new Error(
               'Stop the assistant reply or model download before replacing your data',
@@ -84,10 +117,31 @@ if (!app.requestSingleInstanceLock()) {
           },
         });
         Menu.setApplicationMenu(null);
-        window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
-          callback(false),
+        const trustedMedia = (contents: Electron.WebContents | null) =>
+          !!window && contents === window.webContents;
+        window.webContents.session.setPermissionRequestHandler(
+          (contents, permission, callback, details) => {
+            callback(
+              permission === 'media' &&
+                trustedMedia(contents) &&
+                details.isMainFrame &&
+                details.requestingUrl === (devUrl || pathToFileURL(entry).href) &&
+                'mediaTypes' in details &&
+                !!details.mediaTypes?.length &&
+                details.mediaTypes.every((type) => type === 'audio') &&
+                Date.now() < microphoneLeaseUntil,
+            );
+          },
         );
-        window.webContents.session.setPermissionCheckHandler(() => false);
+        window.webContents.session.setPermissionCheckHandler(
+          (contents, permission, _origin, details) =>
+            permission === 'media' &&
+            trustedMedia(contents) &&
+            details.mediaType === 'audio' &&
+            Date.now() < microphoneLeaseUntil &&
+            details.isMainFrame &&
+            details.requestingUrl === (devUrl || pathToFileURL(entry).href),
+        );
         window.webContents.on('will-prevent-unload', (event) => {
           const response = dialog.showMessageBoxSync(window!, {
             type: 'warning',
@@ -127,6 +181,10 @@ if (!app.requestSingleInstanceLock()) {
               throw new Error('Untrusted IPC sender');
             if (!Object.hasOwn(commands, command)) throw new Error('Unknown command');
             commands[command].parse(input);
+            if (command === 'chat.copy') {
+              clipboard.writeText((input as { text: string }).text);
+              return { message: 'Copied to clipboard' };
+            }
             if (command === 'chat.install') {
               await shell.openExternal('https://ollama.com/download/windows');
               return {
@@ -134,6 +192,26 @@ if (!app.requestSingleInstanceLock()) {
                   'Ollama download page opened. Install it, then return here and check the connection.',
               };
             }
+            if (command === 'voice.microphone') {
+              const conversation = (input as { mode?: string }).mode === 'conversation';
+              const result = await dialog.showMessageBox(window!, {
+                type: 'question',
+                title: 'Microphone access',
+                message: conversation
+                  ? 'Start a local voice conversation?'
+                  : 'Allow a local voice recording?',
+                detail: conversation
+                  ? 'Listens in turns for up to five minutes. Pauses send recognized speech automatically to local AI and save it in this chat. Microphone is muted while processing or speaking. End or close the voice panel to release the microphone. No cloud speech.'
+                  : 'Only records when you click the microphone, for up to 60 seconds. Audio is transcribed on this computer; temporary files are deleted afterward. Review the transcript before sending.',
+                buttons: ['Not now', 'Allow microphone'],
+                defaultId: 0,
+                cancelId: 0,
+              });
+              microphoneLeaseUntil = result.response === 1 ? Date.now() + 65000 : 0;
+              return { allowed: result.response === 1 };
+            }
+            if (command.startsWith('voice.'))
+              return await voice!.execute(command as keyof typeof voiceCommands, input);
             if (command.startsWith('chat.')) return await assistant!.execute(command, input);
             if (command.startsWith('data.')) return await dataOperation(command);
             if (command === 'wallpaper.generate') {
@@ -209,15 +287,26 @@ if (!app.requestSingleInstanceLock()) {
     })
     .catch(surface);
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', () => {
+  let shutdownStarted = false;
+  app.on('will-quit', (event) => {
+    if (shutdownStarted) return;
+    event.preventDefault();
+    shutdownStarted = true;
     if (heartbeat) clearInterval(heartbeat);
     if (wallpaperTimeout) clearTimeout(wallpaperTimeout);
-    try {
-      assistant?.shutdown();
-      store?.close();
-    } catch (e) {
-      log(e);
-    }
+    void (async () => {
+      try {
+        await voice?.shutdown();
+        assistant?.shutdown();
+        store?.close();
+      } catch (error) {
+        log(error);
+      } finally {
+        // Let Electron unwind the prevented will-quit event and reset its native
+        // is_quitting flag before requesting the final, clean shutdown.
+        setImmediate(() => app.quit());
+      }
+    })();
   });
 }
 async function generateWallpaper() {

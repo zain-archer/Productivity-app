@@ -1,3 +1,4 @@
+import { voiceSettingsSchema, defaultVoiceSettings } from '../shared/voice';
 import { Notebook } from './notebook';
 import {
   noteSchema,
@@ -43,6 +44,7 @@ const importedSchema = z.object({
   conversations: z.array(conversationSchema).max(10000).default([]),
   messages: z.array(chatMessageSchema).max(100000).default([]),
   assistantSettings: assistantSettingsSchema.default(defaultAssistantSettings),
+  voiceSettings: voiceSettingsSchema.default(defaultVoiceSettings),
   tasks: z.array(taskSchema).max(200000),
   goals: z.array(goalSchema).max(20000),
   milestones: z.array(milestoneSchema).max(100000),
@@ -391,6 +393,9 @@ export class Service {
       conversations: this.notebook.conversations(),
       messages: this.store.rows('SELECT * FROM chat_messages ORDER BY createdAt,rowid'),
       assistantSettings: this.notebook.settings(),
+      voiceSettings: voiceSettingsSchema.parse(
+        this.store.get('preferences', 'voice', defaultVoiceSettings),
+      ),
       tasks: s.tasks,
       goals: s.goals,
       milestones: s.milestones,
@@ -462,6 +467,7 @@ export class Service {
             : message,
         );
       this.store.put('preferences', 'assistant', data.assistantSettings);
+      this.store.put('preferences', 'voice', data.voiceSettings);
       for (const goal of data.goals) this.save('goals', goal);
       for (const task of data.tasks) this.save('tasks', task);
       for (const milestone of data.milestones) this.save('milestones', milestone);

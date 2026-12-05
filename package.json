@@ -1,8 +1,8 @@
 {
   "name": "focus-365",
-  "version": "1.1.0",
+  "version": "1.2.1",
   "private": true,
-  "description": "FOCUS 365 \u2014 offline personal productivity desktop system",
+  "description": "FOCUS 365 — offline personal productivity desktop system",
   "author": "FOCUS 365",
   "main": "dist-electron/main.cjs",
   "scripts": {
@@ -15,14 +15,19 @@
     "test:e2e": "playwright test",
     "dist:win": "npm run build && electron-builder --win nsis --x64",
     "pack": "npm run build && electron-builder --dir",
-    "test:local-model": "tsx scripts/real-model-smoke.ts"
+    "test:local-model": "tsx scripts/real-model-smoke.ts",
+    "prepare:voice": "powershell -ExecutionPolicy Bypass -File scripts/prepare-voice.ps1",
+    "test:local-voice": "tsx scripts/real-voice-smoke.ts"
   },
   "dependencies": {
+    "@echogarden/espeak-ng-emscripten": "^0.3.5",
     "@resvg/resvg-wasm": "^2.6.2",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "react-markdown": "^10.1.0",
     "recharts": "^2.15.0",
+    "remark-gfm": "^4.0.1",
     "sql.js": "^1.13.0",
     "zod": "^4.6.7",
     "zustand": "^5.0.3"
@@ -77,6 +82,22 @@
       {
         "from": "node_modules/@resvg/resvg-wasm/index_bg.wasm",
         "to": "resvg.wasm"
+      },
+      {
+        "from": "native-voice",
+        "to": "voice"
+      },
+      {
+        "from": "scripts/speech-worker.mjs",
+        "to": "voice/speech-worker.mjs"
+      },
+      {
+        "from": "node_modules/@echogarden/espeak-ng-emscripten",
+        "to": "voice/espeak"
+      },
+      {
+        "from": "docs/VOICE-THIRD-PARTY.md",
+        "to": "voice/THIRD-PARTY.md"
       }
     ],
     "win": {
