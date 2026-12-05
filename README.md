@@ -1,4 +1,4 @@
-> **1.2.1 voice-composer update:** rounded + / Think / microphone / blue-waveform controls, reviewable dictation and explicitly enabled local turn-by-turn spoken conversation. Think means a longer response budget, not GPT reasoning. See [voice usage and safety](docs/VOICE-ASSISTANT.md). The older 1.2.0 artifact linked below does **not** include this update; a new Windows build must be verified separately.
+> **New: verified 1.2.1 Windows build** — [download the installer ZIP](https://github.com/zain-archer/Productivity-app/actions/runs/47548556002/artifacts/15944742730), extract it, and run `FOCUS-365-Setup-1.2.1.exe`. Rounded + / Think / microphone / blue-waveform controls, reviewable dictation and explicitly enabled local spoken conversation. Think means a longer response budget, not GPT reasoning. [Usage and privacy](docs/VOICE-ASSISTANT.md) · [successful Windows verification](https://github.com/zain-archer/Productivity-app/actions/runs/47548556002). Unsigned; GitHub sign-in may be needed. Artifact expires January 4, 2027. Older 1.2.0 links below do not include this update.
 
 # FOCUS 365 — Personal Productivity System
 

@@ -1,8 +1,15 @@
-## 1.2.1 composer follow-up — local verification complete; Windows pending
+## 1.2.1 composer follow-up — verified Windows delivery
 
 New controls follow the user's supplied composer reference. Added a bounded half-duplex voice-session state machine, silence/energy gate, explicit session disclosure/native consent, muted processing/playback, auto-send only inside the opted-in conversation, and cleanup/late-result guards. Dictation retains review/edit/Use transcript and manual Send. Think honestly toggles the existing response-token budget.
 
-Local unit suite: **99 passed** (including nine new session/gate tests). **All eight browser workflows passed**. Typecheck, ESLint, production build and whitespace checks passed. Composer controls were checked within bounds with no horizontal overflow at 1440×900, 1366×768, 1024×768 and 800×650. Windows installer verification is recorded when complete. The 1.2.0 results below remain historical and are not proof for the new source.
+Local unit suite: **99 passed** (including nine new session/gate tests). **All eight browser workflows passed**. Typecheck, ESLint, production build and whitespace checks passed. Composer controls were checked within bounds with no horizontal overflow at 1440×900, 1366×768, 1024×768 and 800×650. Windows real speech recognition/TTS, production package and restart, installed app and restart, native conversation-consent wording/audio permission checks, installer/shortcuts, wallpaper apply/restore and uninstall all passed. Actual CPU-only local chat inference also passed. The 1.2.0 results below remain historical and are not proof for the new source.
+
+- Tested application source: `0b831f5b6033b5af862bd658d1998f0944abbaab`. Later delivery-report commits are documentation only.
+- Successful Windows and CPU inference run: https://github.com/zain-archer/Productivity-app/actions/runs/47548556002
+- Installer artifact: https://github.com/zain-archer/Productivity-app/actions/runs/47548556002/artifacts/15944742730 — contains `FOCUS-365-Setup-1.2.1.exe` and `SHA256.txt` (EXE checksum). ZIP: 159,483,568 bytes; archive SHA-256 `cecdd7b4375d805158712864066b4defc10d2ef729031356ee8992264ed729c7`. This archive digest is not the EXE checksum. Expires 2027-01-04T17:38:55Z.
+- Quality reports artifact: `15944374220`; real CPU-model report: `15944910666`.
+- Native Windows permission tests use the real handlers and synthetic Chromium microphone, with the user's consent decision stubbed. Both packaged and installed checks verify that conversation consent says speech sends automatically and lasts up to five minutes. No physical microphone/speaker or target-laptop performance benchmark is claimed.
+- Restored pinned native speech binaries from the CI cache; the actual recognizer and output engine were exercised again, not replaced by fixture results. CI emitted only nonblocking GitHub Action runtime deprecation notices.
 
 New browser coverage uses a **synthetic oscillator microphone and mocked ASR**, the test-only Ollama protocol fixture, and **real local bundled TTS**: explicit start/native permission request payload, no listening upon dialog open, automatic turn sending, microphone muted through spoken reply, next-turn listening, End/Escape track release, denied consent and late-result suppression. This is not a physical microphone/noise/Urdu accuracy benchmark or a proof of real model answer quality. The native Windows smoke separately exercises the actual Electron permission handler and the real Whisper/TTS check remains required.
 
