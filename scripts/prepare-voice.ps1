@@ -25,8 +25,8 @@ function Run-CMake([string[]]$ToolArguments) {
  $output | ForEach-Object {Write-Host $_.ToString()}
  if($code -ne 0){throw ('CMake failed: '+(($output | Select-Object -Last 24 | ForEach-Object {$_.ToString()}) -join "`n"))}
 }
-Run-CMake @('-S',$source,'-B',$build,'-A','x64','-DBUILD_SHARED_LIBS=OFF','-DGGML_NATIVE=OFF','-DGGML_OPENMP=OFF','-DWHISPER_BUILD_TESTS=OFF','-DCMAKE_POLICY_VERSION_MINIMUM=3.14','-DCMAKE_POLICY_DEFAULT_CMP0091=NEW','-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded')
-Run-CMake @('--build',$build,'--config','Release','--target','whisper-cli','-j','4')
+Run-CMake -ToolArguments @('-S',$source,'-B',$build,'-A','x64','-DBUILD_SHARED_LIBS=OFF','-DGGML_NATIVE=OFF','-DGGML_OPENMP=OFF','-DWHISPER_BUILD_TESTS=OFF','-DCMAKE_POLICY_VERSION_MINIMUM=3.14','-DCMAKE_POLICY_DEFAULT_CMP0091=NEW','-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded')
+Run-CMake -ToolArguments @('--build',$build,'--config','Release','--target','whisper-cli','-j','4')
 New-Item -ItemType Directory -Force -Path 'native-voice' | Out-Null
 Copy-Item "$build/bin/Release/whisper-cli.exe" 'native-voice/whisper-cli.exe' -Force
 Get-ChildItem "$build/bin/Release" -Filter '*.dll' | Copy-Item -Destination 'native-voice' -Force
