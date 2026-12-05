@@ -2,7 +2,7 @@ name: Windows desktop quality & installer
 on:
   workflow_dispatch:
   push:
-    branches: ['arena/e810313f-productivity-app']
+    branches: ['arena/c05f1738-productivity-app']
   pull_request:
 permissions:
   contents: read
@@ -35,7 +35,8 @@ jobs:
       - name: Verify generated installer
         shell: pwsh
         run: |
-          $installer = Get-Item release/FOCUS-365-Setup-1.0.0.exe
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $installer = Get-Item "release/FOCUS-365-Setup-$version.exe"
           if ($installer.Length -lt 10000000) { throw 'Installer is unexpectedly small' }
           Get-FileHash $installer.FullName -Algorithm SHA256 | Format-List | Out-File release/SHA256.txt
       - uses: actions/upload-artifact@v4
@@ -54,4 +55,36 @@ jobs:
             playwright-report
             playwright-electron-report
             test-results
+          retention-days: 14
+
+  local-model:
+    name: Real local CPU inference
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Download verified Ollama runtime for inference test
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/ollama"
+          curl --fail --location --retry 3 https://github.com/ollama/ollama/releases/download/v0.40.21/ollama-linux-amd64.tar.zst -o "$RUNNER_TEMP/ollama.tar.zst"
+          echo "cd138f8e33433ad7d5c227859e7dc04f6333e69fb1ad1729da5d972602064d7b  $RUNNER_TEMP/ollama.tar.zst" | sha256sum -c -
+          tar --zstd -xf "$RUNNER_TEMP/ollama.tar.zst" -C "$RUNNER_TEMP/ollama"
+      - name: Download the recommended model through the app controller and run CPU inference
+        run: npm run test:local-model
+        env:
+          FOCUS365_OLLAMA_EXECUTABLE: ${{ runner.temp }}/ollama/bin/ollama
+          FOCUS365_OLLAMA_MODELS: ${{ runner.temp }}/focus-models
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-local-model-report
+          path: test-results
           retention-days: 14

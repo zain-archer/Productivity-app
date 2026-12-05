@@ -1,4 +1,5 @@
-import { app, BrowserWindow, ipcMain, dialog, Notification, Menu, screen } from 'electron';
+import { Assistant } from './assistant';
+import { app, BrowserWindow, ipcMain, dialog, Notification, Menu, screen, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -11,6 +12,7 @@ import { wallpaperSvg, getWindowsWallpaper, setWindowsWallpaper } from './wallpa
 let window: BrowserWindow | null = null,
   store: Store | undefined,
   service: Service,
+  assistant: Assistant | undefined,
   heartbeat: ReturnType<typeof setInterval> | undefined,
   wallpaperTimeout: ReturnType<typeof setTimeout> | undefined;
 let wallpaperBusy = false;
@@ -49,6 +51,16 @@ if (!app.requestSingleInstanceLock()) {
           : path.join(app.getAppPath(), 'node_modules/sql.js/dist/sql-wasm.wasm');
         store = await Store.open(path.join(userData(), 'focus365.sqlite'), wasm);
         service = new Service(store);
+        assistant = new Assistant(service.notebook);
+        service.beforeImport = () => {
+          if (assistant?.isBusy())
+            throw new Error(
+              'Stop the assistant reply or model download before replacing your data',
+            );
+        };
+        assistant.onEvent = (event) => {
+          if (window && !window.isDestroyed()) window.webContents.send('focus:chat', event);
+        };
         const entry = path.join(__dirname, '../dist/index.html');
         const devUrl = process.env.FOCUS365_DEV_URL
           ? new URL(process.env.FOCUS365_DEV_URL).href
@@ -76,6 +88,18 @@ if (!app.requestSingleInstanceLock()) {
           callback(false),
         );
         window.webContents.session.setPermissionCheckHandler(() => false);
+        window.webContents.on('will-prevent-unload', (event) => {
+          const response = dialog.showMessageBoxSync(window!, {
+            type: 'warning',
+            title: 'Unsaved note',
+            message: 'Your note has unsaved changes.',
+            detail: 'Keep the app open to finish saving, or explicitly discard the unsaved edits.',
+            buttons: ['Keep open', 'Discard and close'],
+            defaultId: 0,
+            cancelId: 0,
+          });
+          if (response === 1) event.preventDefault();
+        });
         window.webContents.on('will-attach-webview', (event) => event.preventDefault());
         window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
         window.webContents.on('will-navigate', (event, url) => {
@@ -103,6 +127,14 @@ if (!app.requestSingleInstanceLock()) {
               throw new Error('Untrusted IPC sender');
             if (!Object.hasOwn(commands, command)) throw new Error('Unknown command');
             commands[command].parse(input);
+            if (command === 'chat.install') {
+              await shell.openExternal('https://ollama.com/download/windows');
+              return {
+                message:
+                  'Ollama download page opened. Install it, then return here and check the connection.',
+              };
+            }
+            if (command.startsWith('chat.')) return await assistant!.execute(command, input);
             if (command.startsWith('data.')) return await dataOperation(command);
             if (command === 'wallpaper.generate') {
               const file = await generateWallpaper();
@@ -144,8 +176,9 @@ if (!app.requestSingleInstanceLock()) {
             throw new Error(errorMessage(e));
           }
         });
-        service.onChange = () => {
+        service.onChange = (scope) => {
           window?.webContents.send('focus:changed');
+          if (scope === 'notes') return;
           if (wallpaperTimeout) clearTimeout(wallpaperTimeout);
           if (service.wallpaper().autoUpdate && service.wallpaper().consent)
             wallpaperTimeout = setTimeout(() => applyWallpaper().catch(surface), 1200);
@@ -180,6 +213,7 @@ if (!app.requestSingleInstanceLock()) {
     if (heartbeat) clearInterval(heartbeat);
     if (wallpaperTimeout) clearTimeout(wallpaperTimeout);
     try {
+      assistant?.shutdown();
       store?.close();
     } catch (e) {
       log(e);

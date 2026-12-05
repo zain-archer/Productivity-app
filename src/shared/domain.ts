@@ -1,3 +1,4 @@
+import { assistantCommands, type Note, type ChatEvent } from './assistant';
 import { z } from 'zod';
 export function localDate(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -157,6 +158,7 @@ export const dailySchema = z.object({
 });
 export type Daily = z.infer<typeof dailySchema>;
 export type State = {
+  notes: Note[];
   tasks: Task[];
   goals: Goal[];
   milestones: Milestone[];
@@ -168,6 +170,7 @@ export type State = {
   platform: string;
 };
 export const commands = {
+  ...assistantCommands,
   state: z.object({}),
   'task.save': taskSchema,
   'task.delete': z.object({ id, series: z.boolean().default(false) }),
@@ -199,6 +202,7 @@ export type Command = keyof typeof commands;
 export type Bridge = {
   request: (command: Command, input?: unknown) => Promise<unknown>;
   subscribe: (cb: () => void) => () => void;
+  subscribeChat: (cb: (event: ChatEvent) => void) => () => void;
 };
 export function remaining(session: Session, now = Date.now()): number {
   return session.status === 'running'

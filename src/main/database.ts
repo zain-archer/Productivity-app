@@ -90,7 +90,7 @@ export class Store {
     const version = Number(
       this.rows<{ user_version: number }>('PRAGMA user_version')[0].user_version,
     );
-    if (version > 1) throw new Error('Database belongs to a newer application version');
+    if (version > 2) throw new Error('Database belongs to a newer application version');
     if (version === 0)
       this.transaction(() => {
         this.db
@@ -106,6 +106,17 @@ export class Store {
         this.put('preferences', 'settings', defaultPreferences);
         this.put('wallpaper_settings', 'settings', defaultWallpaper);
         this.put('metadata', 'trackingStart', localDate());
+      });
+    if (version < 2)
+      this.transaction(() => {
+        this.db
+          .run(`CREATE TABLE notes(id TEXT PRIMARY KEY, title TEXT NOT NULL, content TEXT NOT NULL, pinned INTEGER NOT NULL CHECK(pinned IN (0,1)), createdAt REAL NOT NULL, updatedAt REAL NOT NULL);
+      CREATE INDEX notes_updated ON notes(pinned DESC, updatedAt DESC);
+      CREATE TABLE conversations(id TEXT PRIMARY KEY, title TEXT NOT NULL, createdAt REAL NOT NULL, updatedAt REAL NOT NULL);
+      CREATE INDEX conversations_updated ON conversations(updatedAt DESC);
+      CREATE TABLE chat_messages(id TEXT PRIMARY KEY, conversationId TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, role TEXT NOT NULL CHECK(role IN ('user','assistant')), content TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('complete','streaming','cancelled','interrupted','error')), error TEXT, noteTitle TEXT, noteContent TEXT, createdAt REAL NOT NULL);
+      CREATE INDEX messages_conversation ON chat_messages(conversationId, createdAt);
+      PRAGMA user_version=2;`);
       });
   }
   close() {

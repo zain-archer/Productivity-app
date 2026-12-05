@@ -1,3 +1,4 @@
+import { Assistant } from '../src/main/assistant';
 import express from 'express';
 import path from 'node:path';
 import { Store } from '../src/main/database';
@@ -9,8 +10,30 @@ const store = await Store.open(
   path.resolve('node_modules/sql.js/dist/sql-wasm.wasm'),
 );
 const service = new Service(store);
+// Test transport is confined to this unbundled development adapter, never Electron.
+const transport: typeof fetch =
+  process.env.FOCUS365_TEST_OLLAMA === '1'
+    ? (url, options) => fetch(String(url).replace('127.0.0.1:11434', '127.0.0.1:11535'), options)
+    : fetch;
+const assistant = new Assistant(service.notebook, transport);
+service.beforeImport = () => {
+  if (assistant.isBusy()) throw new Error('Stop the assistant first');
+};
+const clients = new Set<express.Response>();
+assistant.onEvent = (event) => {
+  for (const client of clients) client.write(`data: ${JSON.stringify(event)}\n\n`);
+};
 const app = express();
 app.use(express.json({ limit: '2mb' }));
+app.get('/api/chat-events', (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders();
+  clients.add(res);
+  res.write(': connected\n\n');
+  req.on('close', () => clients.delete(res));
+});
 app.post('/api/request', async (req, res) => {
   try {
     const origin = req.headers.origin;
@@ -22,12 +45,16 @@ app.post('/api/request', async (req, res) => {
     if (!Object.hasOwn(commands, command)) throw new Error('Unknown command');
     if (
       command.startsWith('data.') ||
-      ['wallpaper.apply', 'wallpaper.restore', 'wallpaper.generate'].includes(command)
+      ['chat.install', 'wallpaper.apply', 'wallpaper.restore', 'wallpaper.generate'].includes(
+        command,
+      )
     )
       throw new Error(
         'This operation uses native file dialogs or Windows integration. Open the installed desktop application to continue.',
       );
-    const result = await service.execute(command, req.body.input ?? {});
+    const result = command.startsWith('chat.')
+      ? await assistant.execute(command, req.body.input ?? {})
+      : await service.execute(command, req.body.input ?? {});
     res.json({ result });
   } catch (e) {
     res.status(400).json({ error: errorMessage(e) });
@@ -45,6 +72,7 @@ app.listen(Number(process.env.FOCUS365_API_PORT || 4318), '0.0.0.0', () =>
 );
 process.on('SIGTERM', () => {
   clearInterval(timer);
+  assistant.shutdown();
   store.close();
   process.exit(0);
 });

@@ -4,7 +4,7 @@ import { prepareBrowserLibraries } from './scripts/test-browser';
 prepareBrowserLibraries();
 export default defineConfig({
   testDir: 'tests/e2e',
-  timeout: 90000,
+  timeout: 120000,
   fullyParallel: false,
   workers: 1,
   reporter: [['list'], ['html', { open: 'never' }]],
@@ -27,11 +27,16 @@ export default defineConfig({
         : {},
   },
   webServer: [
+    { command: 'npx tsx tests/fixtures/ollama.ts', port: 11535, reuseExistingServer: false },
     {
       command: 'npm run preview',
       port: 4319,
       reuseExistingServer: false,
-      env: { FOCUS365_DATA_DIR: `.preview-data/e2e-${process.pid}`, FOCUS365_API_PORT: '4319' },
+      env: {
+        FOCUS365_DATA_DIR: `.preview-data/e2e-${process.pid}`,
+        FOCUS365_API_PORT: '4319',
+        FOCUS365_TEST_OLLAMA: '1',
+      },
     },
     {
       command: 'npx vite --host 0.0.0.0 --port 5183',

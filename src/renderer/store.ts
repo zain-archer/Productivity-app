@@ -17,6 +17,17 @@ export const bridge: Bridge = window.focus365 ?? {
     return data.result;
   },
   subscribe: () => () => {},
+  subscribeChat: (cb) => {
+    const events = new EventSource('/api/chat-events');
+    events.onmessage = (event) => {
+      try {
+        cb(JSON.parse(event.data));
+      } catch (error) {
+        console.error('Invalid assistant update', error);
+      }
+    };
+    return () => events.close();
+  },
 };
 type UIState = {
   data: State | null;

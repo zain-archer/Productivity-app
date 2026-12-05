@@ -73,7 +73,7 @@ describe('SQLite migrations and task lifecycle', () => {
         'metadata',
       ]),
     );
-    expect(store.rows<{ user_version: number }>('PRAGMA user_version')[0].user_version).toBe(1);
+    expect(store.rows<{ user_version: number }>('PRAGMA user_version')[0].user_version).toBe(2);
     store.close();
     store = await Store.open(path.join(dir, 'db.sqlite'), wasm);
     expect(store.rows<{ foreign_keys: number }>('PRAGMA foreign_keys')[0].foreign_keys).toBe(1);
