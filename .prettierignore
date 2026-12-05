@@ -1,0 +1,10 @@
+node_modules
+release
+dist
+dist-electron
+.cache
+.preview-data
+playwright-report
+playwright-electron-report
+test-results
+package-lock.json
