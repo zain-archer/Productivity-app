@@ -103,7 +103,7 @@ The practical resolution was to **build and test on a real Windows GitHub Action
 
 - The installer is **unsigned**: no code-signing identity was supplied. Windows may show an unrecognized-publisher / SmartScreen warning. Check the download source and supplied checksum.
 - Shortcut **creation** is checked; automated tests launch the installed executable directly rather than physically double-clicking a shortcut.
-- Windows notification delivery depends on OS notification and Focus Assist settings. Timer completion and notification implementation are covered, but visible toast delivery is not asserted.
+- Windows notification delivery depends on OS notification and Focus Assist settings. Timer completion is tested; notification code is implemented, but visible toast delivery is not asserted.
 - Full HD image generation is verified. Other supported resolutions are validated and implemented, but physical multi-monitor arrangements and every DPI/resolution combination have not been hardware-tested.
 - A change from one released application version to a second release has not been exercised. Stable app identity/data paths and NSIS data-retention configuration are in place for ordinary updates.
 - Only completed focus sessions count as focused minutes. A running session whose persisted deadline has passed is recovered as completed when reopened. OS clock manipulation can affect timestamp timers.
