@@ -66,7 +66,8 @@ export function Notes({ notes, onAsk }: { notes: Note[]; onAsk: (note: Note) => 
             if (version === revision.current) {
               dirtyRef.current = false;
               setDirty(false);
-              setDraft(current.current);
+              current.current = saved;
+              setDraft(saved);
             }
           }
         }
@@ -132,7 +133,10 @@ export function Notes({ notes, onAsk }: { notes: Note[]; onAsk: (note: Note) => 
     setError('');
   };
   const select = async (note: Note) => {
-    if (await flush()) load(note);
+    if (await flush()) {
+      // The clicked card may predate the flush; never reload stale text after saving.
+      load(useApp.getState().data?.notes.find((saved) => saved.id === note.id) ?? null);
+    }
   };
   const create = async (copy = false) => {
     if (!copy && !(await flush())) return;

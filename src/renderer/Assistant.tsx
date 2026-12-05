@@ -86,7 +86,10 @@ export function ChatAssistant({
     setSelected(id);
     setMessages([]);
     setError('');
-    if (!id) return;
+    if (!id) {
+      setHistoryLoading(false);
+      return;
+    }
     setHistoryLoading(true);
     try {
       const result = (await bridge.request('chat.history', { id })) as ChatMessage[];

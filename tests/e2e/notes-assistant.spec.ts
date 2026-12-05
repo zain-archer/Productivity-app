@@ -17,6 +17,16 @@ test('notes autosave, search, pin, persist across navigation/reload, and require
     .getByLabel('Note content', { exact: true })
     .fill('One deliberate page at a time.\nA quiet thought worth keeping.');
   await expect(page.locator('.note-save-status')).toHaveText('All changes saved');
+  await page
+    .getByLabel('Note content', { exact: true })
+    .fill('A flush must not load the old card text.');
+  await page
+    .locator('.note-card')
+    .filter({ hasText: `Reading journal ${suffix}` })
+    .click();
+  await expect(page.getByLabel('Note content', { exact: true })).toHaveValue(
+    'A flush must not load the old card text.',
+  );
   await page.getByRole('button', { name: 'Pin note', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Unpin note', exact: true })).toBeVisible();
   await page
