@@ -52,7 +52,7 @@ No notes, goals, or tasks are automatically added to prompts. Use a note's **Ask
 
 An attachment saves a snapshot of up to **6,000 characters** in that conversation; the model may receive a shorter excerpt to fit its context budget. Deleting the original note does not erase a snapshot already attached to a conversation; delete that conversation to remove those messages. Original notes are not deleted when a chat is deleted.
 
-The renderer cannot choose a network endpoint, shell command, executable path, or arbitrary model. Main-process requests use a fixed loopback origin, reject redirects, enforce a small local-model allowlist, and explicitly request CPU inference. Cloud model names and remote-model entries are excluded. The assistant has no tools to run commands, browse the web, or alter tasks/notes. Its answers are plain selectable text, never executed as HTML.
+The renderer cannot choose a network endpoint, shell command, executable path, or arbitrary model. Main-process requests use a fixed loopback origin, reject redirects, enforce a small local-model allowlist, and explicitly request CPU inference. Cloud model names and remote-model entries are excluded. The assistant has no tools to run commands, browse the web, or alter tasks/notes. Its answers are selectable text (safe Markdown in version 1.2), never executed as raw HTML.
 
 The app only opens the fixed official Ollama download URL on an explicit button click. Ollama's model download contacts its registry; this is the intentional, opt-in network step. Normal chats are sent to the local runtime, not a hosted AI provider. Like other local files/services, protection also depends on the security of your Windows user account and the software installed on your machine.
 
@@ -69,3 +69,6 @@ Ollama's runtime and model files are owned by Ollama, outside the FOCUS 365 data
 The browser inspection preview runs its service on the preview host. It cannot reach Ollama on your Windows laptop. Use the installed Electron application for on-device chat. The renderer's network access remains restricted; main-process IPC owns the local connection.
 
 Automated browser tests use a clearly labelled **protocol fixture** under `tests/fixtures`, outside production code. Unit tests inject bounded HTTP responses to cover streaming and failure conditions. These are protocol/UI checks, not proof of model quality. A separate `test:local-model` script and CI job download the real recommended model and run the actual application controller against Ollama on CPU; its result is recorded separately in the release verification report.
+
+## Version 1.2 voice extension
+See [voice setup and boundaries](VOICE-ASSISTANT.md) for explicit microphone recording, local Urdu/English recognition and offline spoken answers. Core Ollama setup and the five-tab layout remain unchanged.
