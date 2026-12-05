@@ -24,6 +24,8 @@ const voice = new Voice(
   'not-supported-in-preview',
   path.resolve('scripts/speech-worker.mjs'),
   path.resolve('node_modules/@echogarden/espeak-ng-emscripten/espeak-ng.js'),
+  fetch,
+  false, // Browser preview must never act as the user's local microphone host, even on Windows.
 );
 service.beforeImport = () => {
   if (voice.status().busy) throw new Error('Stop voice first');
