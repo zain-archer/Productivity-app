@@ -5,7 +5,7 @@ Date: 2026-12-05. Host: Debian Linux, Node 22.22.3. This report distinguishes ch
 ## Executed successfully
 - Strict TypeScript: `npm run typecheck`.
 - ESLint: `npm run lint`.
-- Vitest: **55 tests passed**, 3 files. Domain calculations, date/validation edge cases, SQLite migrations and constraints, complete task lifecycle, goals/milestones and foreign keys, recurrence, transactional imports, persisted preferences, singleton timer and restart recovery, actual Full HD PNG rasterization, accessible controls and focus handling.
+- Vitest: **59 tests passed**, 3 files. Domain calculations, date/validation edge cases, SQLite migrations and constraints, complete task lifecycle, goals/milestones and foreign keys, recurrence, transactional imports, persisted preferences, singleton timer and restart recovery, actual Full HD PNG rasterization, accessible controls and focus handling.
 - Playwright browser workflow: **2 tests passed** against the real SQLite service, not mocked localStorage. Covers exactly four navigation buttons, goal creation, linked task creation, task completion/editing, timeline, a real one-minute focus timer, pause/resume, renderer reload recovery, dashboard with 365 actual cells, completion color, persisted dark mode, wallpaper preview and task validation/deletion.
 - Production renderer and Electron/preload bundle: `npm run build`.
 - `npm audit`: **0 known vulnerabilities** after dependency upgrades/overrides at the time of the check.

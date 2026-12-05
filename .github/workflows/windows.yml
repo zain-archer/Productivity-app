@@ -29,6 +29,9 @@ jobs:
         run: npx playwright test --config playwright.electron.config.ts
         env:
           FOCUS365_EXECUTABLE: ${{ github.workspace }}\release\win-unpacked\FOCUS 365.exe
+      - name: Install, verify shortcuts, test installed application, and uninstall
+        shell: pwsh
+        run: ./scripts/verify-install.ps1
       - name: Verify generated installer
         shell: pwsh
         run: |
