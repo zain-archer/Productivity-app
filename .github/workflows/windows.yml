@@ -21,7 +21,7 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npx playwright install chromium
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: voice-build
         with:
           path: |
@@ -30,12 +30,22 @@ jobs:
           key: windows-whisper-1.8.2-${{ hashFiles('scripts/prepare-voice.ps1') }}
       - run: npm run prepare:voice
         if: steps.voice-build.outputs.cache-hit != 'true'
+      - uses: actions/cache/save@v4
+        if: steps.voice-build.outputs.cache-hit != 'true'
+        with:
+          path: |
+            native-voice
+            .cache/whisper-source
+          key: windows-whisper-1.8.2-${{ hashFiles('scripts/prepare-voice.ps1') }}
       - name: Test real local speech recognition and bilingual output
         run: npm run test:local-voice
         env:
           FOCUS365_WHISPER: ${{ github.workspace }}\native-voice\whisper-cli.exe
           FOCUS365_VOICE_SAMPLE: ${{ github.workspace }}\.cache\whisper-source\whisper.cpp-4979e04f5dcaccb36057e059bbaed8a2f5288315\samples\jfk.wav
-      - run: npm run test:e2e -- --reporter=list,html,github
+      - name: Browser workflows
+        id: browser-tests
+        continue-on-error: true
+        run: npm run test:e2e -- --reporter=list,html,github
       - run: npm run dist:win -- --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -70,6 +80,11 @@ jobs:
             playwright-electron-report
             test-results
           retention-days: 14
+
+      - name: Enforce browser workflow result
+        if: steps.browser-tests.outcome != 'success'
+        shell: pwsh
+        run: throw 'Browser workflows failed; this installer is not verified.'
 
   local-model:
     name: Real local CPU inference

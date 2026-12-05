@@ -6,13 +6,22 @@ test('formatted multilingual answers, retry, real offline spoken output and voic
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   let speechRequests = 0,
+    speechCancels = 0,
     remoteImages = 0;
+  await page.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      (window as unknown as { voicePlaybackStarted: boolean }).voicePlaybackStarted = true;
+      return play.call(this);
+    };
+  });
   page.on('request', (request) => {
     if (request.url().includes('example.invalid')) remoteImages++;
   });
   await page.route('**/api/request', async (route) => {
     const value = route.request().postDataJSON();
     if (value.command === 'voice.speak') speechRequests++;
+    if (value.command === 'voice.cancel') speechCancels++;
     await route.continue();
   });
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -41,8 +50,16 @@ test('formatted multilingual answers, retry, real offline spoken output and voic
   await page.getByRole('button', { name: 'Read reply aloud', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Stop speaking', exact: true })).toBeVisible();
   await expect.poll(() => speechRequests).toBe(1);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as unknown as { voicePlaybackStarted: boolean }).voicePlaybackStarted,
+      ),
+    )
+    .toBe(true);
   await page.getByRole('button', { name: 'Stop speaking', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Stop speaking', exact: true })).toHaveCount(0);
+  expect(speechCancels).toBe(0); // Finished WAV playback must not cancel an unrelated background download.
   await page.getByRole('button', { name: 'Voice', exact: true }).click();
   await expect(page.getByText('Microphone input is desktop-only.', { exact: false })).toBeVisible();
   await page.getByLabel('Voice input language', { exact: true }).selectOption('ur');

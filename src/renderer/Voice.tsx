@@ -125,6 +125,7 @@ export const VoiceControls = forwardRef<
       await player.play();
     } catch (e) {
       if (ticket === generation.current) {
+        owned.current = false;
         setSpeaking('');
         report(e);
       }
@@ -305,7 +306,7 @@ export const VoiceControls = forwardRef<
             if (ticket === generation.current) report(e);
           })
           .finally(() => {
-            owned.current = false;
+            if (ticket === generation.current) owned.current = false;
             if (mounted.current) setProcessing(false);
             void refresh();
           });
@@ -359,10 +360,7 @@ export const VoiceControls = forwardRef<
           <button
             type="button"
             aria-label={processing ? 'Cancel transcription' : 'Stop speaking'}
-            onClick={() => {
-              stopPlayback();
-              void bridge.request('voice.cancel').catch(report);
-            }}
+            onClick={stopPlayback}
           >
             {processing ? <Loader2 size={13} className="spin" /> : <Square size={13} />}{' '}
             {processing ? 'Cancel transcription' : 'Stop speaking'}
