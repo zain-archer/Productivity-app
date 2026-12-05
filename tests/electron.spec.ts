@@ -25,13 +25,24 @@ test('packaged desktop launches offline, enforces isolation, generates wallpaper
     expect(await page.evaluate(() => Object.keys(window.focus365 ?? {}).sort())).toEqual([
       'request',
       'subscribe',
+      'subscribeChat',
     ]);
+    await expect(
+      page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button'),
+    ).toHaveCount(5);
     // All future work happens without network access.
     await page.context().setOffline(true);
     await page.getByRole('button', { name: 'Add task', exact: true }).click();
     await page.getByLabel('Task title', { exact: true }).fill('Packaged offline task');
     await page.getByRole('button', { name: 'Create task', exact: true }).click();
     await page.getByRole('button', { name: 'Complete Packaged offline task', exact: true }).click();
+    await page.getByRole('button', { name: 'Notes', exact: true }).click();
+    await page.getByRole('button', { name: 'New note', exact: true }).click();
+    await page.getByLabel('Note title', { exact: true }).fill('Offline native note');
+    await page
+      .getByLabel('Note content', { exact: true })
+      .fill('A note saved in the installed desktop app.');
+    await expect(page.locator('.note-save-status')).toHaveText('All changes saved');
     await page.getByRole('button', { name: 'Settings & preferences', exact: true }).click();
     await page.getByRole('button', { name: 'Dark & focused' }).click();
     await page.getByRole('button', { name: 'Save preferences', exact: true }).click();
@@ -79,6 +90,16 @@ test('packaged desktop launches offline, enforces isolation, generates wallpaper
       page.getByRole('button', { name: 'Reopen Packaged offline task', exact: true }),
     ).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.getByRole('button', { name: 'Notes', exact: true }).click();
+    await page.locator('.note-card').filter({ hasText: 'Offline native note' }).click();
+    await expect(page.getByLabel('Note content', { exact: true })).toHaveValue(
+      'A note saved in the installed desktop app.',
+    );
+    await page.getByRole('button', { name: 'Open local assistant', exact: true }).click();
+    await expect(
+      page.getByRole('complementary', { name: 'Focus local AI assistant' }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Close assistant', exact: true }).click();
     await page.getByRole('button', { name: 'Productivity Session', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Resume session', exact: true })).toBeVisible();
     await app.close();

@@ -1,8 +1,14 @@
 # FOCUS 365 — Personal Productivity System
 
-An offline-first **Electron + React + TypeScript** desktop application for Windows. Exactly four workspace tabs: Daily Tasks, Goals, Productivity Session, and Progress Dashboard. Wallpaper and preferences live in Settings.
+An offline-first **Electron + React + TypeScript** desktop application for Windows. Five workspace tabs: Daily Tasks, Goals, Productivity Session, Progress Dashboard, and Notes. A contextual Ask Focus panel adds local AI without another main tab. Wallpaper and preferences live in Settings.
 
-## Download and install
+## Notes and local AI in version 1.1
+
+Version 1.1 adds autosaved, searchable, pinnable **Notes** as the fifth tab and an **Ask Focus** local chatbot panel. Default: Qwen 2.5 1.5B via free Ollama, 4 CPU threads, no GPU required. No API keys or API fees; the runtime and model need a one-time installation/download. Notes/chat history stay in SQLite. See [setup, hardware guidance and privacy](docs/NOTES-LOCAL-AI.md).
+
+The download below is the previous **1.0 release**, which does not contain these new features. A 1.1 installer link is added after the current Windows build is verified.
+
+## Previous 1.0 download and install
 
 **[Download the verified Windows x64 installer ZIP](https://github.com/zain-archer/Productivity-app/actions/runs/47518260076/artifacts/15932580706)**
 
@@ -22,6 +28,8 @@ The application was built and installed on Windows, both production and installe
 - **Goals:** define measurable progress, categories and target dates. Open a goal to manage milestones and see associated tasks. Measurable goal progress is entered explicitly; completing a task does not invent progress in units such as books or kilometers.
 - **Productivity Session:** choose a task and goal, set a focus duration or break, start/pause/resume. Only one timer exists. Paused state and running deadlines survive closing the app. Completed focus sessions count towards focused time; incomplete sessions and breaks do not.
 - **Progress Dashboard:** inspect 365 real calendar dates, select a day, open its task schedule, review focus history and completion streaks.
+- **Notes (1.1):** create and autosave notes, search, pin, and explicitly attach an excerpt to a local chat.
+- **Ask Focus (1.1):** stream local replies, stop a generation, reopen chat history, and save an answer as a note. Install Ollama and download the selected model once; see the setup guide.
 - **Settings:** choose appearance and accent colors, customize timers, define daily targets, design a live wallpaper, and manage backups.
 
 ## Back up and restore
@@ -65,7 +73,7 @@ src/
   main/wallpaper.ts          Designed SVG and Windows desktop adapter
   main/rasterize.ts          Offline WASM SVG-to-PNG rendering
   preload/index.ts           Context-isolated, narrow renderer bridge
-  renderer/                  Four-tab React UI, Zustand, settings, forms, error boundary
+  renderer/                  Five-tab React UI, Zustand, settings, forms, error boundary
 public/                      Local fonts, font licenses, application icons
 scripts/                     Build, development, preview and QA utilities
 tests/                       Unit, integration, accessibility/UI, browser and Electron tests

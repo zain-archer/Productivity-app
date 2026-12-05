@@ -1,3 +1,12 @@
+import { Notebook } from './notebook';
+import {
+  noteSchema,
+  conversationSchema,
+  chatMessageSchema,
+  assistantSettingsSchema,
+  defaultAssistantSettings,
+  type Note,
+} from '../shared/assistant';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { Store } from './database';
@@ -29,7 +38,11 @@ import {
 import { wallpaperSvg } from './wallpaper';
 const importedSchema = z.object({
   format: z.literal('focus365'),
-  version: z.literal(1),
+  version: z.union([z.literal(1), z.literal(2)]),
+  notes: z.array(noteSchema).max(10000).default([]),
+  conversations: z.array(conversationSchema).max(10000).default([]),
+  messages: z.array(chatMessageSchema).max(100000).default([]),
+  assistantSettings: assistantSettingsSchema.default(defaultAssistantSettings),
   tasks: z.array(taskSchema).max(200000),
   goals: z.array(goalSchema).max(20000),
   milestones: z.array(milestoneSchema).max(100000),
@@ -42,13 +55,16 @@ const importedSchema = z.object({
   recurrenceTemplates: z.array(taskSchema).max(10000).default([]),
 });
 export class Service {
-  onChange: () => void = () => {};
+  onChange: (scope?: 'notes') => void = () => {};
   onComplete: (session: Session) => void = () => {};
+  public notebook: Notebook;
+  beforeImport: () => void = () => {};
   private lastDate = '';
   constructor(
     public store: Store,
     private now: () => number = Date.now,
   ) {
+    this.notebook = new Notebook(store, now);
     this.refresh();
   }
   private rows<T>(table: 'tasks' | 'goals' | 'milestones' | 'sessions' | 'daily_progress'): T[] {
@@ -168,6 +184,7 @@ export class Service {
   state(): State {
     if (this.lastDate !== this.today()) this.refresh();
     return {
+      notes: this.notebook.notes(),
       tasks: this.rows<Task>('tasks'),
       goals: this.rows<Goal>('goals'),
       milestones: this.rows<Milestone>('milestones'),
@@ -205,6 +222,16 @@ export class Service {
     const value = commands[command].parse(input);
     this.tick();
     if (command === 'state') return this.state();
+    if (command === 'note.save') {
+      const result = this.notebook.saveNote(value as Note & { expectedUpdatedAt: number | null });
+      this.onChange('notes');
+      return result;
+    }
+    if (command === 'note.delete') {
+      this.notebook.deleteNote((value as { id: string }).id);
+      this.onChange('notes');
+      return { message: 'Note deleted' };
+    }
     if (command === 'wallpaper.preview')
       return wallpaperSvg(this.state(), value as WallpaperSettings);
     this.store.transaction(() => {
@@ -359,7 +386,11 @@ export class Service {
     const s = this.state();
     return {
       format: 'focus365',
-      version: 1,
+      version: 2,
+      notes: s.notes,
+      conversations: this.notebook.conversations(),
+      messages: this.store.rows('SELECT * FROM chat_messages ORDER BY createdAt,rowid'),
+      assistantSettings: this.notebook.settings(),
       tasks: s.tasks,
       goals: s.goals,
       milestones: s.milestones,
@@ -373,12 +404,21 @@ export class Service {
     };
   }
   importData(raw: unknown) {
+    this.beforeImport();
     const data = importedSchema.parse(raw);
     const unique = (rows: { id: string }[]) => {
       if (new Set(rows.map((r) => r.id)).size !== rows.length)
         throw new Error('Import contains duplicate identifiers');
     };
-    [data.tasks, data.goals, data.milestones, data.sessions].forEach(unique);
+    [
+      data.tasks,
+      data.goals,
+      data.milestones,
+      data.sessions,
+      data.notes,
+      data.conversations,
+      data.messages,
+    ].forEach(unique);
     if (data.sessions.filter((s) => s.status === 'running' || s.status === 'paused').length > 1)
       throw new Error('Import contains more than one active timer');
     for (const s of data.sessions) {
@@ -402,8 +442,26 @@ export class Service {
       seriesIds.add(template.seriesId);
     }
     this.store.transaction(() => {
-      for (const table of ['sessions', 'milestones', 'tasks', 'goals', 'daily_progress'])
+      for (const table of [
+        'chat_messages',
+        'conversations',
+        'notes',
+        'sessions',
+        'milestones',
+        'tasks',
+        'goals',
+        'daily_progress',
+      ])
         this.store.run(`DELETE FROM ${table}`);
+      for (const note of data.notes) this.notebook.insertNote(note);
+      for (const conversation of data.conversations) this.notebook.insertConversation(conversation);
+      for (const message of data.messages)
+        this.notebook.insertMessage(
+          message.status === 'streaming'
+            ? { ...message, status: 'interrupted', error: 'Imported reply was unfinished.' }
+            : message,
+        );
+      this.store.put('preferences', 'assistant', data.assistantSettings);
       for (const goal of data.goals) this.save('goals', goal);
       for (const task of data.tasks) this.save('tasks', task);
       for (const milestone of data.milestones) this.save('milestones', milestone);

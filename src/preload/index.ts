@@ -2,6 +2,14 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { Bridge } from '../shared/domain';
 const bridge: Bridge = {
   request: (command, input = {}) => ipcRenderer.invoke('focus:request', command, input),
+  subscribeChat: (cb) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      value: import('../shared/assistant').ChatEvent,
+    ) => cb(value);
+    ipcRenderer.on('focus:chat', listener);
+    return () => ipcRenderer.removeListener('focus:chat', listener);
+  },
   subscribe: (cb) => {
     const listener = () => cb();
     ipcRenderer.on('focus:changed', listener);

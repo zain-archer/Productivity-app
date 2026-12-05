@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $destination = Join-Path $env:RUNNER_TEMP 'Focus365-Installed'
-$installer = (Resolve-Path 'release/FOCUS-365-Setup-1.0.0.exe').Path
+$version = (Get-Content package.json | ConvertFrom-Json).version
+$installer = (Resolve-Path "release/FOCUS-365-Setup-$version.exe").Path
 $process = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$destination") -PassThru -Wait
 if ($process.ExitCode -ne 0) { throw "Installer failed: $($process.ExitCode)" }
 $exe = Join-Path $destination 'FOCUS 365.exe'

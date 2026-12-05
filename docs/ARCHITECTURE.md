@@ -10,17 +10,20 @@
 `src/shared`: domain types, validation, calendar/progress/timer calculations.
 `src/main`: relational persistence, migrations, command service, wallpaper renderer/Windows adapter, Electron lifecycle.
 `src/preload`: minimal IPC bridge.
-`src/renderer`: four-tab React application, Zustand store, reusable forms, settings, charts.
+`src/renderer`: five-tab React application, Zustand store, reusable forms, settings, charts.
 `tests`: domain, SQLite/service integration, UI and Playwright workflows.
 
 ## Database
 SQLite via sql.js (SQLite WASM, no platform native-addon ABI). Database lives in Electron userData. Tables: goals, milestones, tasks (FK goal), sessions (FK task/goal), daily_progress, preferences, wallpaper_settings, metadata. Versioned schema migrations, foreign keys, indexes, constraints and unique IDs. All mutations are transactional and exported synchronously to an fsync'd temporary file, atomically renamed. A previous valid image is retained; startup never silently replaces unreadable data. JSON imports validate the complete graph before a transactional replacement. SQLite backups and JSON exports use native file dialogs.
 
-## Four tabs
+## Five tabs
 1. Daily Tasks: selected-date task list/timeline, inline completion, detailed editor, goal links, daily recurrence.
 2. Goals: measurable progress, milestones, associated task list.
 3. Productivity Session: persisted global singleton deadline-based timer, pause/resume, session history and statistics.
 4. Progress Dashboard: exact rolling 365 calendar days, date drilldown, real completion statistics and streaks.
+5. Notes: autosaved local plain-text notes, search/pin, conflict-safe updates, explicit note-to-chat attachments.
+
+Ask Focus is a contextual panel, not another navigation tab. A main-process Assistant controller owns bounded loopback-only Ollama requests, CPU inference, one generation/download, streaming IPC and cancellation. Notebook owns notes/chat persistence. See NOTES-LOCAL-AI.md for setup and privacy.
 Settings holds appearance, explicit daily targets, data tools and wallpaper customization, not extra navigation tabs.
 
 ## Completion contract
@@ -31,3 +34,6 @@ One active row (database unique partial index). Running timers persist their abs
 
 ## Wallpaper
 A pure escaped SVG builder creates a designed background from actual state. An offline resvg WASM rasterizer with bundled font files renders PNG. Windows PowerShell calls SystemParametersInfo for the normal desktop only. Original wallpaper path is captured once and preserved. Applying requires explicit consent; automatic refresh is separately opt-in and debounced. No lock-screen access. Unsupported OS returns an actionable message; PNG generation remains available. Native integration and installer launch must be verified on Windows.
+
+## Schema v2 / version 1.1 extension
+Adds notes, conversations, and chat_messages with indexed ordering and conversation foreign-key cascades. JSON v2 roundtrips these tables and assistant preferences while accepting legacy v1 exports. The previous schema v1 migration remains intact; newer database versions are refused by old binaries. Chat partial replies are checkpointed at most every 500 ms and marked interrupted after restart. Note versions are checked before updates. Runtime/model installation is explicitly opt-in and not bundled into the application.

@@ -15,6 +15,8 @@ import {
   Command,
   PanelLeftClose,
   PanelLeftOpen,
+  NotebookPen,
+  MessageCircle,
 } from 'lucide-react';
 import { bridge, useApp } from './store';
 import { Tasks } from './Tasks';
@@ -22,6 +24,9 @@ import { Goals } from './Goals';
 import { Focus } from './Focus';
 import { Dashboard } from './Dashboard';
 import { Settings } from './Settings';
+import { Notes } from './Notes';
+import { ChatAssistant } from './Assistant';
+import type { Note } from '../shared/assistant';
 import { Progress } from './components';
 import { localDate, type Task } from '../shared/domain';
 const tabs = [
@@ -44,6 +49,7 @@ const tabs = [
     icon: ChartNoAxesCombined,
     description: 'See how far you’ve come.',
   },
+  { id: 'notes', label: 'Notes', icon: NotebookPen, description: 'A little room to think.' },
 ] as const;
 type Tab = (typeof tabs)[number]['id'];
 export class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -76,7 +82,9 @@ export default function App() {
     [date, setDate] = useState(localDate()),
     [settings, setSettings] = useState<string | null>(null),
     [focusTask, setFocusTask] = useState<Task | null>(null),
-    [collapsed, setCollapsed] = useState(false);
+    [collapsed, setCollapsed] = useState(false),
+    [chatOpen, setChatOpen] = useState(false),
+    [chatAttachment, setChatAttachment] = useState<{ id: string; key: number } | null>(null);
   useEffect(() => {
     void refresh();
     const unsubscribe = bridge.subscribe(() => void refresh());
@@ -128,6 +136,10 @@ export default function App() {
   const activeTab = tabs.find((t) => t.id === tab)!,
     todayDay = data.days.find((d) => d.date === localDate()),
     activeTimer = data.sessions.find((s) => s.status === 'running' || s.status === 'paused');
+  const askAboutNote = (note: Note) => {
+    setChatAttachment({ id: note.id, key: Date.now() });
+    setChatOpen(true);
+  };
   const goFocus = (task?: Task) => {
     setFocusTask(task ?? null);
     setTab('focus');
@@ -219,6 +231,15 @@ export default function App() {
             <strong>{activeTab.label}</strong>
           </div>
           <div className="topbar-right">
+            <button
+              className={`button ask-focus-button ${chatOpen ? 'is-open' : ''}`}
+              onClick={() => setChatOpen(!chatOpen)}
+              aria-expanded={chatOpen}
+              aria-label={chatOpen ? 'Close local assistant' : 'Open local assistant'}
+            >
+              <MessageCircle size={15} />
+              Ask Focus<span>LOCAL AI</span>
+            </button>
             <span className="offline-indicator">
               <span className="status-dot" />
               All changes saved locally
@@ -265,6 +286,9 @@ export default function App() {
               }}
             />
           )}
+          <div hidden={tab !== 'notes'}>
+            <Notes notes={data.notes} onAsk={askAboutNote} />
+          </div>
           <footer className="app-footer">
             <span>
               <span className="footer-brand">FOCUS 365</span>
@@ -276,6 +300,12 @@ export default function App() {
           </footer>
         </main>
       </div>
+      <ChatAssistant
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        notes={data.notes}
+        attachment={chatAttachment}
+      />
       {settings && <Settings data={data} initial={settings} onClose={() => setSettings(null)} />}
       {(error || message) && (
         <div className={`toast ${error ? 'error' : ''}`} role={error ? 'alert' : 'status'}>

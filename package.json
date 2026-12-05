@@ -1,8 +1,8 @@
 {
   "name": "focus-365",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "FOCUS 365 — offline personal productivity desktop system",
+  "description": "FOCUS 365 \u2014 offline personal productivity desktop system",
   "author": "FOCUS 365",
   "main": "dist-electron/main.cjs",
   "scripts": {
@@ -14,7 +14,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "dist:win": "npm run build && electron-builder --win nsis --x64",
-    "pack": "npm run build && electron-builder --dir"
+    "pack": "npm run build && electron-builder --dir",
+    "test:local-model": "tsx scripts/real-model-smoke.ts"
   },
   "dependencies": {
     "@resvg/resvg-wasm": "^2.6.2",

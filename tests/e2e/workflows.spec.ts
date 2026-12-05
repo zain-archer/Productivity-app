@@ -11,7 +11,7 @@ test('complete daily workflow with persistent tasks, goals, timer, contribution 
   ).toBeVisible();
   await expect(
     page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button'),
-  ).toHaveCount(4);
+  ).toHaveCount(5);
   // Create a real goal.
   await page.getByRole('button', { name: 'Goals', exact: true }).click();
   await page.getByRole('button', { name: 'Create goal', exact: true }).first().click();
