@@ -97,6 +97,9 @@ it('segments written Urdu/English for speech and strips code/remote images from 
   expect(result.some((s) => s.language === 'ur')).toBe(true);
   expect(result.map((s) => s.text).join('')).not.toContain('secretCode');
   expect(result.map((s) => s.text).join('')).not.toContain('https');
+  expect(speechSegments('A heading.\n```js\nprivateCode()', 'en')[0].text).not.toContain(
+    'privateCode',
+  );
 });
 it('rejects a bad model checksum and removes incomplete weights without deleting an old installed file', async () => {
   make(async () => new Response('corrupted weights'), true);

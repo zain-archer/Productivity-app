@@ -55,7 +55,7 @@ export function speechSegments(
   language: 'auto' | 'en' | 'ur',
 ): { text: string; language: 'en' | 'ur' }[] {
   const clean = text
-    .replace(/```[\s\S]*?```/g, ' Code block omitted. ')
+    .replace(/```[\s\S]*?(?:```|$)/g, ' Code block omitted. ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/https?:\/\/\S+/g, '')
