@@ -2,7 +2,7 @@
 
 ## Process and trust boundaries
 - Electron main owns files, SQLite, notifications, a single timer heartbeat and wallpaper integration.
-- Sandboxed React renderer has no Node access. A context-isolated preload exposes only `request(command, input)` and a state-change subscription. Zod validates every command and every imported record in the main process. The main process validates the sender frame.
+- Sandboxed React renderer has no Node access. A context-isolated preload exposes only `request(command, input)` and state-change and typed chat-event subscriptions. Zod validates every command and every imported record in the main process. The main process validates the sender frame.
 - Main window denies new windows and navigation; CSP disallows remote assets and code. All fonts/assets are bundled. No telemetry.
 - Browser development preview uses the identical service through a development-only Express adapter. This server is not packaged or used by Electron.
 
@@ -14,7 +14,7 @@
 `tests`: domain, SQLite/service integration, UI and Playwright workflows.
 
 ## Database
-SQLite via sql.js (SQLite WASM, no platform native-addon ABI). Database lives in Electron userData. Tables: goals, milestones, tasks (FK goal), sessions (FK task/goal), daily_progress, preferences, wallpaper_settings, metadata. Versioned schema migrations, foreign keys, indexes, constraints and unique IDs. All mutations are transactional and exported synchronously to an fsync'd temporary file, atomically renamed. A previous valid image is retained; startup never silently replaces unreadable data. JSON imports validate the complete graph before a transactional replacement. SQLite backups and JSON exports use native file dialogs.
+SQLite via sql.js (SQLite WASM, no platform native-addon ABI). Database lives in Electron userData. Tables: goals, milestones, tasks (FK goal), sessions (FK task/goal), daily_progress, preferences, wallpaper_settings, metadata, notes, conversations, chat_messages. Versioned schema migrations, foreign keys, indexes, constraints and unique IDs. All mutations are transactional and exported synchronously to an fsync'd temporary file, atomically renamed. A previous valid image is retained; startup never silently replaces unreadable data. JSON imports validate the complete graph before a transactional replacement. SQLite backups and JSON exports use native file dialogs.
 
 ## Five tabs
 1. Daily Tasks: selected-date task list/timeline, inline completion, detailed editor, goal links, daily recurrence.
