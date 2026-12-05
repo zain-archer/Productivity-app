@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog, Notification, Menu } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, Notification, Menu, screen } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -53,11 +53,13 @@ if (!app.requestSingleInstanceLock()) {
         const devUrl = process.env.FOCUS365_DEV_URL
           ? new URL(process.env.FOCUS365_DEV_URL).href
           : undefined;
+        // Respect logical pixels / Windows display scaling on laptop screens.
+        const workArea = screen.getPrimaryDisplay().workAreaSize;
         window = new BrowserWindow({
-          width: 1440,
-          height: 960,
-          minWidth: 980,
-          minHeight: 700,
+          width: Math.min(1440, workArea.width),
+          height: Math.min(960, workArea.height),
+          minWidth: Math.min(980, workArea.width),
+          minHeight: Math.min(700, workArea.height),
           backgroundColor: '#f6f8fa',
           title: 'FOCUS 365',
           icon: path.join(__dirname, '../dist/icon.png'),
@@ -120,6 +122,8 @@ if (!app.requestSingleInstanceLock()) {
               return { message: 'Desktop wallpaper applied' };
             }
             if (command === 'wallpaper.restore') {
+              if (wallpaperBusy)
+                throw new Error('A wallpaper update is in progress. Please try again shortly.');
               const prev = store!.get<string | null>('metadata', 'previousWallpaper', null);
               if (prev === null) throw new Error('No previous wallpaper has been saved');
               if (prev && !fs.existsSync(prev))
