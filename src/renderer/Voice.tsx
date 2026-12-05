@@ -48,7 +48,8 @@ export const VoiceControls = forwardRef<
     [speaking, setSpeaking] = useState(''),
     [error, setError] = useState(''),
     [transcript, setTranscript] = useState(''),
-    [seconds, setSeconds] = useState(0);
+    [seconds, setSeconds] = useState(0),
+    [settingsSaving, setSettingsSaving] = useState(false);
   const recordingRef = useRef(false),
     cleanup = useRef<((transcribe: boolean) => void) | null>(null),
     audio = useRef<HTMLAudioElement | null>(null),
@@ -174,6 +175,7 @@ export const VoiceControls = forwardRef<
     settingsRef.current = next;
     setSettings(next);
     pendingSettings.current++;
+    setSettingsSaving(true);
     settingsQueue.current = settingsQueue.current
       .catch(() => {})
       .then(async () => {
@@ -186,11 +188,16 @@ export const VoiceControls = forwardRef<
         } catch (error) {
           report(error);
           if (revision === settingsRevision.current) {
-            const saved = (await bridge.request('voice.status')) as VoiceStatus;
-            if (mounted.current) setSettings(saved.settings);
+            try {
+              const saved = (await bridge.request('voice.status')) as VoiceStatus;
+              if (mounted.current) setSettings(saved.settings);
+            } catch (recoveryError) {
+              report(recoveryError);
+            }
           }
         } finally {
           pendingSettings.current--;
+          if (!pendingSettings.current && mounted.current) setSettingsSaving(false);
         }
       });
     await settingsQueue.current;
@@ -473,6 +480,9 @@ export const VoiceControls = forwardRef<
               </select>
             </label>
           </div>
+          <p role="status">
+            {settingsSaving ? 'Saving voice preferences…' : 'Voice preferences saved locally'}
+          </p>
           <label className="voice-autoread">
             <input
               type="checkbox"

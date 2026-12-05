@@ -47,6 +47,7 @@ test('formatted multilingual answers, retry, real offline spoken output and voic
   await expect(page.getByText('Microphone input is desktop-only.', { exact: false })).toBeVisible();
   await page.getByLabel('Voice input language', { exact: true }).selectOption('ur');
   await page.getByLabel('Read new replies aloud while this panel is open', { exact: true }).check();
+  await expect(page.getByText('Voice preferences saved locally', { exact: true })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: 'Open local assistant', exact: true }).click();
   await page.getByRole('button', { name: 'Voice', exact: true }).click();
