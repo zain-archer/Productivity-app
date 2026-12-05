@@ -376,3 +376,27 @@ describe('regressions: recurrence and failed persistence', () => {
     }
   });
 });
+
+describe('complete import validation', () => {
+  it('rejects invalid recurring templates before replacing any data', async () => {
+    const t = task();
+    await service.execute('task.save', t);
+    const exported = service.exportData();
+    const template = task({
+      recurring: true,
+      seriesId: crypto.randomUUID(),
+      goalId: crypto.randomUUID(),
+    });
+    expect(() =>
+      service.importData({ ...exported, tasks: [], recurrenceTemplates: [template] }),
+    ).toThrow('invalid recurring task template');
+    expect(service.state().tasks[0].id).toBe(t.id);
+  });
+  it('rejects impossible tracking dates and inconsistent completed goals', async () => {
+    const exported = service.exportData();
+    expect(() => service.importData({ ...exported, trackingStart: '2026-02-30' })).toThrow();
+    await expect(
+      service.execute('goal.save', { ...goal(), status: 'completed', current: 0 }),
+    ).rejects.toThrow('measurable target');
+  });
+});

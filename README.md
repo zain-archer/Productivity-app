@@ -20,7 +20,7 @@ When a verified Windows artifact is available, run `FOCUS-365-Setup-1.0.0.exe`, 
 
 In **Settings → Your data**, choose **Back up database** for a SQLite copy or **Export to JSON** for a portable export. Save it somewhere outside the app data folder. To recover, use **Restore database** or **Import from JSON**; confirm replacement in the native dialog. The existing database is preserved as a timestamped recovery copy before replacement. Invalid imports roll back. Wallpaper permissions are reset on imports for safety.
 
-Windows data location: `%APPDATA%/focus-365/` (Electron userData, unless explicitly overridden for testing). `focus365.sqlite` is the active database; `.previous` is the last database image; `focus365.log` contains diagnostics. Never edit or replace the active database while the app is open. Ordinary updates and uninstallation do not intentionally erase user data. Keep independent backups; no storage scheme prevents every disk failure.
+Windows data location: `%APPDATA%/FOCUS 365/` (Electron userData, unless explicitly overridden for testing). `focus365.sqlite` is the active database; `.previous` is the last database image; `focus365.log` contains diagnostics. Never edit or replace the active database while the app is open. Ordinary updates and uninstallation do not intentionally erase user data. Keep independent backups; no storage scheme prevents every disk failure.
 
 ## Wallpaper
 

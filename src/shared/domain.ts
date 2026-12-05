@@ -65,6 +65,10 @@ export const goalSchema = z
   .refine((g) => g.current <= g.target, {
     message: 'Progress cannot exceed target',
     path: ['current'],
+  })
+  .refine((g) => g.status !== 'completed' || g.current >= g.target, {
+    message: 'A completed goal must have reached its measurable target',
+    path: ['status'],
   });
 export type Goal = z.infer<typeof goalSchema>;
 export const milestoneSchema = z.object({

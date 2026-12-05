@@ -9,6 +9,7 @@ import {
   defaultPreferences,
   defaultWallpaper,
   taskSchema,
+  dateSchema,
   goalSchema,
   milestoneSchema,
   sessionSchema,
@@ -36,7 +37,7 @@ const importedSchema = z.object({
   days: z.array(dailySchema).max(50000),
   preferences: preferencesSchema,
   wallpaper: wallpaperSchema,
-  trackingStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  trackingStart: dateSchema,
   recurrenceExclusions: z.array(z.string().max(60)).max(200000).default([]),
   recurrenceTemplates: z.array(taskSchema).max(10000).default([]),
 });
@@ -387,6 +388,18 @@ export class Service {
         (s.status === 'completed' && s.endedAt === null)
       )
         throw new Error('Import contains an invalid session');
+    }
+    const goalIds = new Set(data.goals.map((g) => g.id));
+    const seriesIds = new Set<string>();
+    for (const template of data.recurrenceTemplates) {
+      if (
+        !template.recurring ||
+        !template.seriesId ||
+        seriesIds.has(template.seriesId) ||
+        (template.goalId && !goalIds.has(template.goalId))
+      )
+        throw new Error('Import contains an invalid recurring task template');
+      seriesIds.add(template.seriesId);
     }
     this.store.transaction(() => {
       for (const table of ['sessions', 'milestones', 'tasks', 'goals', 'daily_progress'])

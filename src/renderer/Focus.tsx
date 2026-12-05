@@ -37,6 +37,7 @@ export function Focus({
     [custom, setCustom] = useState(data.preferences.focus),
     [now, setNow] = useState(Date.now()),
     [reset, setReset] = useState(false);
+  useEffect(() => setCustom(data.preferences.focus), [data.preferences.focus]);
   useEffect(() => {
     const handle = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(handle);
@@ -62,7 +63,7 @@ export function Focus({
     history = data.sessions
       .filter((s) => s.status === 'completed')
       .sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
-  const currentTask = data.tasks.find((t) => t.id === (active?.taskId ?? taskId));
+  const currentTask = data.tasks.find((t) => t.id === (active ? active.taskId : taskId));
   return (
     <>
       <header className="page-heading">
@@ -191,7 +192,7 @@ export function Focus({
             <Field label="Select a task">
               <select
                 disabled={!!active}
-                value={taskId}
+                value={active ? (active.taskId ?? '') : taskId}
                 onChange={(e) => {
                   setTaskId(e.target.value);
                   const task = data.tasks.find((t) => t.id === e.target.value);
@@ -211,7 +212,7 @@ export function Focus({
             <Field label="Associated goal">
               <select
                 disabled={!!active}
-                value={goalId}
+                value={active ? (active.goalId ?? '') : goalId}
                 onChange={(e) => setGoalId(e.target.value)}
               >
                 <option value="">No associated goal</option>

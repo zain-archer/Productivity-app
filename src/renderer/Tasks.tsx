@@ -203,11 +203,11 @@ export function Tasks({
         )
         .sort(
           (a, b) =>
-            Number(a.completed) - Number(b.completed) ||
+            (view === 'list' ? Number(a.completed) - Number(b.completed) : 0) ||
             (a.start ?? '99').localeCompare(b.start ?? '99') ||
             a.createdAt - b.createdAt,
         ),
-    [tasks, filter, search, priority],
+    [tasks, filter, search, priority, view],
   );
   const activeGoals = data.goals.filter((g) => g.status === 'active');
   return (
