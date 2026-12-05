@@ -1,0 +1,54 @@
+name: Windows desktop quality & installer
+on:
+  workflow_dispatch:
+  push:
+    branches: ['arena/e810313f-productivity-app']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npx playwright install chromium
+      - run: npm run test:e2e
+      - run: npm run dist:win -- --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Test packaged executable offline and across restarts
+        run: npx playwright test --config playwright.electron.config.ts
+        env:
+          FOCUS365_EXECUTABLE: ${{ github.workspace }}\release\win-unpacked\FOCUS 365.exe
+      - name: Verify generated installer
+        shell: pwsh
+        run: |
+          $installer = Get-Item release/FOCUS-365-Setup-1.0.0.exe
+          if ($installer.Length -lt 10000000) { throw 'Installer is unexpectedly small' }
+          Get-FileHash $installer.FullName -Algorithm SHA256 | Format-List | Out-File release/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FOCUS-365-Windows-x64
+          path: |
+            release/FOCUS-365-Setup-*.exe
+            release/SHA256.txt
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-reports
+          path: |
+            playwright-report
+            playwright-electron-report
+            test-results
+          retention-days: 14

@@ -1,0 +1,33 @@
+# FOCUS 365 architecture
+
+## Process and trust boundaries
+- Electron main owns files, SQLite, notifications, a single timer heartbeat and wallpaper integration.
+- Sandboxed React renderer has no Node access. A context-isolated preload exposes only `request(command, input)` and a state-change subscription. Zod validates every command and every imported record in the main process. The main process validates the sender frame.
+- Main window denies new windows and navigation; CSP disallows remote assets and code. All fonts/assets are bundled. No telemetry.
+- Browser development preview uses the identical service through a development-only Express adapter. This server is not packaged or used by Electron.
+
+## Modules
+`src/shared`: domain types, validation, calendar/progress/timer calculations.
+`src/main`: relational persistence, migrations, command service, wallpaper renderer/Windows adapter, Electron lifecycle.
+`src/preload`: minimal IPC bridge.
+`src/renderer`: four-tab React application, Zustand store, reusable forms, settings, charts.
+`tests`: domain, SQLite/service integration, UI and Playwright workflows.
+
+## Database
+SQLite via sql.js (SQLite WASM, no platform native-addon ABI). Database lives in Electron userData. Tables: goals, milestones, tasks (FK goal), sessions (FK task/goal), daily_progress, preferences, wallpaper_settings, metadata. Versioned schema migrations, foreign keys, indexes, constraints and unique IDs. All mutations are transactional and exported synchronously to an fsync'd temporary file, atomically renamed. A previous valid image is retained; startup never silently replaces unreadable data. JSON imports validate the complete graph before a transactional replacement. SQLite backups and JSON exports use native file dialogs.
+
+## Four tabs
+1. Daily Tasks: selected-date task list/timeline, inline completion, detailed editor, goal links, daily recurrence.
+2. Goals: measurable progress, milestones, associated task list.
+3. Productivity Session: persisted global singleton deadline-based timer, pause/resume, session history and statistics.
+4. Progress Dashboard: exact rolling 365 calendar days, date drilldown, real completion statistics and streaks.
+Settings holds appearance, explicit daily targets, data tools and wallpaper customization, not extra navigation tabs.
+
+## Completion contract
+Without explicit targets: completed tasks / total scheduled tasks; empty day = 0%. With explicit task and/or focus-minute targets: mean of each configured target's capped attainment. Daily task recurrence is materialized once per date with a unique recurrence/date key, including missed days at startup (up to the last 365 days). Historical completion snapshots retain the daily target configuration so changing today's target does not rewrite the past. A successful streak day is 100%; an unfinished today does not erase a streak ending yesterday. Dates are local calendar dates, not UTC date slices.
+
+## Timer
+One active row (database unique partial index). Running timers persist their absolute deadline; paused timers persist remaining milliseconds. Heartbeat merely checks deadlines, never decrements duration. A finished row is settled once in a transaction, even across restarts. Only completed focus sessions contribute focused minutes; break sessions are retained but excluded. On restart an expired running session is recovered as completed with its original end time. Wall-clock changes affect timestamp-based timing; manual OS clock manipulation is outside the app's guarantees.
+
+## Wallpaper
+A pure escaped SVG builder creates a designed background from actual state. Electron nativeImage rasterizes to PNG. Windows PowerShell calls SystemParametersInfo for the normal desktop only. Original wallpaper path is captured once and preserved. Applying requires explicit consent; automatic refresh is separately opt-in and debounced. No lock-screen access. Unsupported OS returns an actionable message; PNG generation remains available. Native integration and installer launch must be verified on Windows.
