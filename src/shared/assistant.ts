@@ -25,6 +25,10 @@ export const assistantSettingsSchema = z.object({
   threads: z.number().int().min(1).max(6),
   contextTokens: z.union([z.literal(2048), z.literal(4096)]),
   responseTokens: z.union([z.literal(128), z.literal(256), z.literal(512)]),
+  speechEngine: z.enum(['automatic', 'whisper', 'browser']).default('automatic'),
+  whisperModel: z
+    .enum(['tiny.en', 'tiny', 'base.en', 'base', 'small.en', 'small'])
+    .default('tiny.en'),
 });
 export type AssistantSettings = z.infer<typeof assistantSettingsSchema>;
 export const defaultAssistantSettings: AssistantSettings = {
@@ -32,6 +36,8 @@ export const defaultAssistantSettings: AssistantSettings = {
   threads: 4,
   contextTokens: 2048,
   responseTokens: 256,
+  speechEngine: 'automatic',
+  whisperModel: 'tiny.en',
 };
 export const noteSchema = z.object({
   id: z.string().uuid(),
@@ -71,6 +77,13 @@ export const chatSendSchema = z.object({
   noteId: z.string().uuid().nullable(),
 });
 export type ChatSend = z.infer<typeof chatSendSchema>;
+export type WhisperEngineProgress = {
+  status: 'downloading' | 'loading' | 'ready' | 'error' | 'unavailable';
+  model: 'tiny.en' | 'tiny' | 'base.en' | 'base' | 'small.en' | 'small';
+  downloaded: number;
+  total: number;
+  error: string | null;
+};
 export type ModelProgress = {
   model: string;
   status: string;
@@ -104,4 +117,26 @@ export const assistantCommands = {
   'chat.download': z.object({ model: localModelSchema }),
   'chat.download.cancel': z.object({}),
   'chat.install': z.object({}),
+  'voice.whisper.status': z.object({
+    model: z.enum(['tiny.en', 'tiny', 'base.en', 'base', 'small.en', 'small']).optional(),
+  }),
+  'voice.whisper.download': z.object({
+    model: z.enum(['tiny.en', 'tiny', 'base.en', 'base', 'small.en', 'small']),
+  }),
+  'voice.whisper.cancel': z.object({}),
+  'voice.whisper.remove': z.object({
+    model: z.enum(['tiny.en', 'tiny', 'base.en', 'base', 'small.en', 'small']),
+  }),
+  'voice.whisper.transcribe': z.object({
+    model: z.enum(['tiny.en', 'tiny', 'base.en', 'base', 'small.en', 'small']),
+    pcm: z
+      .string()
+      .min(4)
+      .max(1_500_000)
+      .regex(
+        /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/,
+        'Audio must be base64-encoded PCM',
+      ),
+  }),
+  'voice.whisper.stop': z.object({}),
 };

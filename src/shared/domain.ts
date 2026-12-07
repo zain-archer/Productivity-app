@@ -203,6 +203,7 @@ export type Bridge = {
   request: (command: Command, input?: unknown) => Promise<unknown>;
   subscribe: (cb: () => void) => () => void;
   subscribeChat: (cb: (event: ChatEvent) => void) => () => void;
+  subscribeVoice: (cb: (event: import('./assistant').WhisperEngineProgress) => void) => () => void;
 };
 export function remaining(session: Session, now = Date.now()): number {
   return session.status === 'running'

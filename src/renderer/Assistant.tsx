@@ -3,6 +3,9 @@ import {
   MessageCircle,
   X,
   Plus,
+  Pause,
+  Play,
+  PhoneOff,
   Trash2,
   Send,
   Square,
@@ -19,6 +22,8 @@ import {
   Bot,
   User,
   Check,
+  Mic,
+  Volume2,
 } from 'lucide-react';
 import { bridge, useApp } from './store';
 import { Modal } from './components';
@@ -32,6 +37,22 @@ import {
   type AssistantSettings,
   type ChatEvent,
 } from '../shared/assistant';
+type VoiceRecognitionEvent = {
+  resultIndex?: number;
+  results?: ArrayLike<ArrayLike<{ transcript?: string; isFinal?: boolean }>>;
+};
+type VoiceRecognition = {
+  start: () => void;
+  stop: () => void;
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  continuous: boolean;
+  onresult: ((event: VoiceRecognitionEvent) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+};
+type VoiceRecognitionConstructor = new () => VoiceRecognition;
 function mergeMessages(existing: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
   const map = new Map(existing.map((m) => [m.id, m]));
   for (const message of incoming) {
@@ -67,7 +88,37 @@ export function ChatAssistant({
     [error, setError] = useState(''),
     [deleting, setDeleting] = useState(false),
     [sending, setSending] = useState(false),
-    [historyLoading, setHistoryLoading] = useState(false);
+    [historyLoading, setHistoryLoading] = useState(false),
+    [listening, setListening] = useState(false),
+    [speaking, setSpeaking] = useState(false),
+    [voiceMode, setVoiceMode] = useState(false),
+    [voicePaused, setVoicePaused] = useState(false),
+    [muted, setMuted] = useState(false),
+    [interimTranscript, setInterimTranscript] = useState(''),
+    [speechRate, setSpeechRate] = useState(1),
+    [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]),
+    [speechVoice, setSpeechVoice] = useState(''),
+    [whisperProgress, setWhisperProgress] = useState<
+      import('../shared/assistant').WhisperEngineProgress | null
+    >(null),
+    [whisperInstalled, setWhisperInstalled] = useState(false),
+    [whisperEngineAvailable, setWhisperEngineAvailable] = useState(false),
+    [speechBackend, setSpeechBackend] = useState<'whisper' | 'browser' | null>(null),
+    [transcribing, setTranscribing] = useState(false);
+  const recognition = useRef<VoiceRecognition | null>(null),
+    voiceModeRef = useRef(false),
+    pausedRef = useRef(false),
+    mutedRef = useRef(false),
+    mediaStreamRef = useRef<MediaStream | null>(null),
+    audioContextRef = useRef<AudioContext | null>(null),
+    audioProcessorRef = useRef<ScriptProcessorNode | null>(null),
+    audioSourceRef = useRef<MediaStreamAudioSourceNode | null>(null),
+    audioChunksRef = useRef<Float32Array[]>([]),
+    speechFramesRef = useRef(0),
+    silenceMsRef = useRef(0),
+    whisperBusyRef = useRef(false);
+  const runtimeRef = useRef<AssistantStatus | null>(null);
+  runtimeRef.current = runtime;
   const selectedRef = useRef<string | null>(null),
     scroll = useRef<HTMLDivElement>(null),
     input = useRef<HTMLTextAreaElement>(null),
@@ -133,6 +184,36 @@ export function ChatAssistant({
     setTimeout(() => input.current?.focus(), 100);
   }, [open, check, list, choose]);
   useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    void bridge
+      .request('voice.whisper.status', { model: settings.whisperModel })
+      .then((value) => {
+        const status = value as {
+          installed: boolean;
+          engineAvailable: boolean;
+          state?: import('../shared/assistant').WhisperEngineProgress | null;
+        };
+        if (alive) {
+          setWhisperInstalled(status.installed);
+          setWhisperEngineAvailable(status.engineAvailable);
+          setWhisperProgress(status.state ?? null);
+        }
+      })
+      .catch(() => {
+        if (alive) setWhisperInstalled(false);
+      });
+    const unsubscribe = bridge.subscribeVoice((progress) => {
+      setWhisperProgress(progress);
+      if (progress.status === 'ready' || progress.status === 'unavailable')
+        setWhisperInstalled(progress.status === 'ready' || progress.downloaded > 0);
+    });
+    return () => {
+      alive = false;
+      unsubscribe();
+    };
+  }, [open, settings.whisperModel]);
+  useEffect(() => {
     if (attachment) {
       setNoteId(attachment.id);
       setSetup(false);
@@ -142,6 +223,33 @@ export function ChatAssistant({
     () =>
       bridge.subscribeChat((event: ChatEvent) => {
         if (event.type === 'message') {
+          if (
+            event.message.role === 'assistant' &&
+            event.message.status === 'complete' &&
+            voiceModeRef.current &&
+            event.message.content
+          ) {
+            window.speechSynthesis?.cancel();
+            const utterance = new SpeechSynthesisUtterance(event.message.content);
+            utterance.rate = speechRate;
+            utterance.voice = availableVoices.find((voice) => voice.name === speechVoice) ?? null;
+            utterance.onstart = () => {
+              setListening(false);
+              setSpeaking(true);
+            };
+            utterance.onend = () => {
+              setSpeaking(false);
+              if (voiceModeRef.current && !pausedRef.current && !mutedRef.current) {
+                try {
+                  recognition.current?.start();
+                  setListening(true);
+                } catch {
+                  /* recognition is active */
+                }
+              }
+            };
+            window.speechSynthesis?.speak(utterance);
+          }
           if (selectedRef.current === event.message.conversationId)
             setMessages((old) => mergeMessages(old, [event.message]));
           if (event.message.status !== 'streaming' && openRef.current) void list().catch(fail);
@@ -153,7 +261,7 @@ export function ChatAssistant({
           if (event.progress?.status === 'success' && openRef.current) void check();
         }
       }),
-    [check, list],
+    [check, list, speechRate, speechVoice, availableVoices],
   );
   useEffect(() => {
     scroll.current?.scrollIntoView({ block: 'end', behavior: 'auto' });
@@ -189,14 +297,14 @@ export function ChatAssistant({
       setOperation(false);
     }
   }
-  async function send() {
-    if (!text.trim() || busy || operation || !ready) return;
+  async function send(content = text, voiceTurn = false) {
+    if (!content.trim() || (!voiceTurn && busy) || operation || !ready) return;
     setSending(true);
     setError('');
     try {
       const result = (await bridge.request('chat.send', {
         conversationId: selectedRef.current,
-        content: text,
+        content,
         noteId: noteId || null,
       })) as { conversation: Conversation; user: ChatMessage; assistant: ChatMessage };
       selectedRef.current = result.conversation.id;
@@ -231,6 +339,347 @@ export function ChatAssistant({
       input.current?.focus();
     }
   }
+  async function transcribeWhisperTurn(floatChunks: Float32Array[], sampleRate: number) {
+    whisperBusyRef.current = true;
+    setTranscribing(true);
+    setListening(false);
+    setInterimTranscript('Transcribing locally…');
+    try {
+      const length = floatChunks.reduce((sum, chunk) => sum + chunk.length, 0);
+      const joined = new Float32Array(length);
+      let offset = 0;
+      for (const chunk of floatChunks) {
+        joined.set(chunk, offset);
+        offset += chunk.length;
+      }
+      const ratio = sampleRate / 16000;
+      const pcm = new Uint8Array(Math.floor(joined.length / ratio) * 2);
+      const view = new DataView(pcm.buffer);
+      for (let i = 0; i < pcm.length / 2; i++) {
+        const sourceIndex = i * ratio;
+        const left = Math.floor(sourceIndex);
+        const mix = sourceIndex - left;
+        const sample =
+          (joined[left] ?? 0) * (1 - mix) +
+          (joined[Math.min(left + 1, joined.length - 1)] ?? 0) * mix;
+        view.setInt16(
+          i * 2,
+          Math.max(-1, Math.min(1, sample)) * (sample < 0 ? 32768 : 32767),
+          true,
+        );
+      }
+      let binary = '';
+      for (let i = 0; i < pcm.length; i += 0x8000)
+        binary += String.fromCharCode(...pcm.subarray(i, Math.min(i + 0x8000, pcm.length)));
+      const result = (await bridge.request('voice.whisper.transcribe', {
+        model: settings.whisperModel,
+        pcm: btoa(binary),
+      })) as { text: string; cancelled: boolean };
+      if (result.text?.trim() && !result.cancelled && voiceModeRef.current) {
+        const phrase = result.text.trim();
+        setInterimTranscript('');
+        setText(phrase);
+        window.speechSynthesis?.cancel();
+        const interrupted = !!runtimeRef.current?.active;
+        if (interrupted) {
+          try {
+            await bridge.request('chat.stop');
+          } catch {
+            /* best effort cancellation */
+          }
+          setRuntime((old) => (old ? { ...old, active: null } : old));
+        }
+        window.setTimeout(() => void send(phrase, true), interrupted ? 250 : 0);
+      }
+    } catch (e) {
+      fail(e);
+      setInterimTranscript('');
+    } finally {
+      whisperBusyRef.current = false;
+      setTranscribing(false);
+      if (voiceModeRef.current && !pausedRef.current && !mutedRef.current) setListening(true);
+    }
+  }
+  async function startWhisperMicrophone() {
+    if (!navigator.mediaDevices?.getUserMedia)
+      throw new Error('This app cannot access a microphone on this device.');
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        channelCount: 1,
+        sampleRate: 16000,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
+    mediaStreamRef.current = stream;
+    const context = new AudioContext({ sampleRate: 16000 });
+    audioContextRef.current = context;
+    const source = context.createMediaStreamSource(stream);
+    audioSourceRef.current = source;
+    const processor = context.createScriptProcessor(4096, 1, 1);
+    audioProcessorRef.current = processor;
+    audioChunksRef.current = [];
+    speechFramesRef.current = 0;
+    silenceMsRef.current = 0;
+    processor.onaudioprocess = (event) => {
+      if (!voiceModeRef.current || pausedRef.current || mutedRef.current || whisperBusyRef.current)
+        return;
+      const input = event.inputBuffer.getChannelData(0);
+      const copy = new Float32Array(input);
+      const frameMs = (input.length / context.sampleRate) * 1000;
+      let energy = 0;
+      for (let i = 0; i < input.length; i++) energy += input[i] * input[i];
+      const rms = Math.sqrt(energy / input.length);
+      if (rms > 0.012) {
+        speechFramesRef.current++;
+        silenceMsRef.current = 0;
+        audioChunksRef.current.push(copy);
+        if (speechFramesRef.current >= 2) {
+          setListening(true);
+          setInterimTranscript('Speech detected · capturing locally');
+        }
+      } else if (speechFramesRef.current >= 2) {
+        audioChunksRef.current.push(copy);
+        silenceMsRef.current += frameMs;
+      }
+      const utteranceSamples = audioChunksRef.current.reduce((sum, chunk) => sum + chunk.length, 0);
+      if (
+        speechFramesRef.current >= 2 &&
+        (silenceMsRef.current >= 850 || utteranceSamples >= context.sampleRate * 28)
+      ) {
+        const chunks = audioChunksRef.current;
+        audioChunksRef.current = [];
+        speechFramesRef.current = 0;
+        silenceMsRef.current = 0;
+        void transcribeWhisperTurn(chunks, context.sampleRate);
+      }
+    };
+    source.connect(processor);
+    const silentOutput = context.createGain();
+    silentOutput.gain.value = 0;
+    processor.connect(silentOutput);
+    silentOutput.connect(context.destination);
+    voiceModeRef.current = true;
+    pausedRef.current = false;
+    mutedRef.current = false;
+    setVoiceMode(true);
+    setVoicePaused(false);
+    setMuted(false);
+    setSpeechBackend('whisper');
+    setListening(true);
+    setError('');
+  }
+  function stopWhisperMicrophone() {
+    if (audioProcessorRef.current) {
+      audioProcessorRef.current.onaudioprocess = null;
+      audioProcessorRef.current.disconnect();
+    }
+    audioSourceRef.current?.disconnect();
+    mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+    void audioContextRef.current?.close();
+    audioProcessorRef.current = null;
+    audioSourceRef.current = null;
+    mediaStreamRef.current = null;
+    audioContextRef.current = null;
+    audioChunksRef.current = [];
+    speechFramesRef.current = 0;
+    silenceMsRef.current = 0;
+  }
+  async function toggleVoice() {
+    if (voiceMode) {
+      if (listening || voicePaused) pauseVoice();
+      else if (muted) toggleMute();
+      return;
+    }
+    pausedRef.current = false;
+    mutedRef.current = false;
+    setVoicePaused(false);
+    setMuted(false);
+    try {
+      let backend: 'whisper' | 'browser' =
+        settings.speechEngine === 'browser' ? 'browser' : 'whisper';
+      if (backend === 'whisper' && !window.focus365) {
+        if (settings.speechEngine === 'whisper')
+          throw new Error('Whisper Offline requires the installed desktop application.');
+        backend = 'browser';
+        setError('Whisper is available in the installed desktop app; using Browser Speech in this preview. Browser recognition may use an external service.');
+      }
+      if (backend === 'whisper') {
+        const status = (await bridge.request('voice.whisper.status', {
+          model: settings.whisperModel,
+        })) as { installed: boolean; engineAvailable: boolean; engineError: string | null };
+        setWhisperInstalled(status.installed);
+        setWhisperEngineAvailable(status.engineAvailable);
+        if (!status.engineAvailable && settings.speechEngine === 'whisper')
+          throw new Error(
+            `Whisper engine unavailable: ${status.engineError ?? 'install the app runtime again.'}`,
+          );
+        if (!status.engineAvailable || !status.installed) {
+          if (settings.speechEngine === 'whisper')
+            throw new Error(
+              `The Whisper ${settings.whisperModel} model is not installed. Download it in Ask Focus settings, or choose Browser Speech.`,
+            );
+          backend = 'browser';
+          setError(
+            'Whisper model not installed; using Browser Speech because Automatic mode is selected. Browser recognition may use an external service.',
+          );
+        }
+      }
+      if (backend === 'whisper') {
+        await startWhisperMicrophone();
+        return;
+      }
+      const win = window as Window & {
+        SpeechRecognition?: VoiceRecognitionConstructor;
+        webkitSpeechRecognition?: VoiceRecognitionConstructor;
+      };
+      const SpeechRecognition = win.SpeechRecognition ?? win.webkitSpeechRecognition;
+      if (!SpeechRecognition)
+        throw new Error(
+          'Browser Speech Recognition is unavailable. Select Whisper Offline and install its model.',
+        );
+      const instance = new SpeechRecognition();
+      instance.lang = navigator.language || 'en-US';
+      instance.interimResults = true;
+      instance.continuous = true;
+      instance.maxAlternatives = 1;
+      instance.onresult = (event: VoiceRecognitionEvent) => {
+        let finalText = '';
+        let interim = '';
+        for (let i = event.resultIndex ?? 0; i < (event.results?.length ?? 0); i++) {
+          const result = event.results![i];
+          const transcript = String(result?.[0]?.transcript ?? '');
+          if (result?.[0]?.isFinal) finalText += `${transcript} `;
+          else interim += transcript;
+        }
+        setInterimTranscript(interim.trim());
+        if (finalText.trim() && voiceModeRef.current) {
+          const phrase = finalText.trim();
+          setInterimTranscript('');
+          setText(phrase);
+          window.speechSynthesis?.cancel();
+          const interrupted = !!runtimeRef.current?.active;
+          void (async () => {
+            if (interrupted) {
+              try {
+                await bridge.request('chat.stop');
+              } catch {
+                /* best effort */
+              }
+              setRuntime((old) => (old ? { ...old, active: null } : old));
+            }
+            window.setTimeout(() => void send(phrase, true), interrupted ? 250 : 0);
+          })();
+        }
+      };
+      instance.onerror = () => {
+        setListening(false);
+        setError('Could not access the microphone. Check the microphone permission.');
+      };
+      instance.onend = () => {
+        setListening(false);
+        if (voiceModeRef.current && !pausedRef.current && !mutedRef.current)
+          window.setTimeout(() => {
+            if (voiceModeRef.current && !pausedRef.current && !mutedRef.current)
+              try {
+                instance.start();
+                setListening(true);
+              } catch {
+                /* already active */
+              }
+          }, 180);
+      };
+      recognition.current = instance;
+      voiceModeRef.current = true;
+      setVoiceMode(true);
+      setSpeechBackend('browser');
+      setError('');
+      instance.start();
+      setListening(true);
+    } catch (e) {
+      voiceModeRef.current = false;
+      setVoiceMode(false);
+      setListening(false);
+      fail(e);
+    }
+  }
+  function endVoice() {
+    voiceModeRef.current = false;
+    pausedRef.current = false;
+    mutedRef.current = false;
+    setVoiceMode(false);
+    setVoicePaused(false);
+    setMuted(false);
+    setListening(false);
+    setSpeaking(false);
+    setInterimTranscript('');
+    recognition.current?.stop();
+    stopWhisperMicrophone();
+    void bridge.request('voice.whisper.stop').catch(() => {});
+    window.speechSynthesis?.cancel();
+  }
+  function pauseVoice() {
+    const next = !voicePaused;
+    pausedRef.current = next;
+    setVoicePaused(next);
+    if (next) {
+      if (speechBackend === 'whisper') stopWhisperMicrophone();
+      else recognition.current?.stop();
+      window.speechSynthesis?.pause();
+      setListening(false);
+    } else {
+      window.speechSynthesis?.resume();
+      if (speechBackend === 'whisper') void startWhisperMicrophone().catch(fail);
+      else
+        try {
+          recognition.current?.start();
+          setListening(true);
+        } catch {
+          /* already active */
+        }
+    }
+  }
+  function toggleMute() {
+    const next = !muted;
+    mutedRef.current = next;
+    setMuted(next);
+    if (next) {
+      if (speechBackend === 'whisper') stopWhisperMicrophone();
+      else recognition.current?.stop();
+      setListening(false);
+    } else if (!voicePaused) {
+      if (speechBackend === 'whisper') void startWhisperMicrophone().catch(fail);
+      else
+        try {
+          recognition.current?.start();
+          setListening(true);
+        } catch {
+          /* already active */
+        }
+    }
+  }
+  useEffect(() => {
+    if (!open && voiceModeRef.current) endVoice();
+  }, [open]);
+  useEffect(() => {
+    const synthesis = window.speechSynthesis;
+    if (!synthesis) return;
+    const refreshVoices = () => setAvailableVoices(synthesis.getVoices());
+    refreshVoices();
+    synthesis.addEventListener('voiceschanged', refreshVoices);
+    return () => synthesis.removeEventListener('voiceschanged', refreshVoices);
+  }, []);
+  useEffect(
+    () => () => {
+      voiceModeRef.current = false;
+      recognition.current?.stop();
+      stopWhisperMicrophone();
+      void bridge.request('voice.whisper.stop').catch(() => {});
+      window.speechSynthesis?.cancel();
+    },
+    [],
+  );
   if (!open) return null;
   return (
     <aside className="assistant-drawer" role="complementary" aria-label="Focus local AI assistant">
@@ -424,8 +873,115 @@ export function ChatAssistant({
             </div>
           )}
           <details className="assistant-advanced">
-            <summary>CPU & response settings</summary>
+            <summary>CPU, response & voice settings</summary>
             <div>
+              <label className="field">
+                <span>Speech recognition engine</span>
+                <select
+                  aria-label="Speech recognition engine"
+                  value={settings.speechEngine}
+                  onChange={(e) =>
+                    void saveSettings({
+                      speechEngine: e.target.value as AssistantSettings['speechEngine'],
+                    })
+                  }
+                >
+                  <option value="automatic">Automatic · Whisper first</option>
+                  <option value="whisper">Whisper Offline · never use browser speech</option>
+                  <option value="browser">Browser Speech · may use an external service</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>Whisper model</span>
+                <select
+                  aria-label="Whisper model"
+                  value={settings.whisperModel}
+                  onChange={(e) =>
+                    void saveSettings({
+                      whisperModel: e.target.value as AssistantSettings['whisperModel'],
+                    })
+                  }
+                >
+                  <option value="tiny.en">Tiny English · ~75 MB</option>
+                  <option value="tiny">Tiny multilingual · ~75 MB</option>
+                  <option value="base.en">Base English · ~142 MB</option>
+                  <option value="base">Base multilingual · ~142 MB</option>
+                  <option value="small.en">Small English · ~466 MB</option>
+                  <option value="small">Small multilingual · ~466 MB</option>
+                </select>
+              </label>
+              <div className="whisper-model-actions">
+                <span
+                  className={`whisper-state ${whisperInstalled && whisperEngineAvailable ? 'ready' : ''}`}
+                >
+                  {whisperProgress?.status === 'loading'
+                    ? 'Loading model…'
+                    : whisperProgress?.status === 'downloading'
+                      ? `Downloading · ${Math.round((100 * whisperProgress.downloaded) / Math.max(1, whisperProgress.total))}%`
+                      : whisperProgress?.status === 'error'
+                        ? `Error · ${whisperProgress.error}`
+                        : !whisperEngineAvailable
+                          ? 'Whisper native engine unavailable'
+                          : whisperInstalled
+                            ? 'Whisper model installed · local CPU'
+                            : 'Model not installed'}
+                </span>
+                {!whisperInstalled && (
+                  <button
+                    type="button"
+                    className="button"
+                    disabled={!whisperEngineAvailable || whisperProgress?.status === 'downloading'}
+                    onClick={async () => {
+                      try {
+                        await bridge.request('voice.whisper.download', {
+                          model: settings.whisperModel,
+                        });
+                        const info = (await bridge.request('voice.whisper.status', {
+                          model: settings.whisperModel,
+                        })) as { installed: boolean; engineAvailable: boolean };
+                        setWhisperInstalled(info.installed);
+                        setWhisperEngineAvailable(info.engineAvailable);
+                      } catch (e) {
+                        fail(e);
+                      }
+                    }}
+                  >
+                    <Download size={12} /> Download Whisper model
+                  </button>
+                )}
+                {whisperProgress?.status === 'downloading' && (
+                  <button
+                    type="button"
+                    className="text-link"
+                    onClick={() => void bridge.request('voice.whisper.cancel').catch(fail)}
+                  >
+                    Cancel
+                  </button>
+                )}
+                {whisperInstalled && (
+                  <button
+                    type="button"
+                    className="text-link"
+                    onClick={async () => {
+                      try {
+                        const info = (await bridge.request('voice.whisper.remove', {
+                          model: settings.whisperModel,
+                        })) as { installed: boolean };
+                        setWhisperInstalled(info.installed);
+                      } catch (e) {
+                        fail(e);
+                      }
+                    }}
+                  >
+                    Remove model
+                  </button>
+                )}
+              </div>
+              <p className="voice-engine-notice">
+                Whisper runs locally after the model is downloaded. Automatic mode falls back to
+                browser speech only if Whisper is unavailable. Audio is processed in memory and not
+                saved.
+              </p>
               <label className="field">
                 <span>CPU threads</span>
                 <select
@@ -493,6 +1049,99 @@ export function ChatAssistant({
         aria-live="polite"
         aria-relevant="additions"
       >
+        {voiceMode && (
+          <section
+            className={`voice-stage ${speaking ? 'speaking' : listening ? 'listening' : ''}`}
+            aria-label="Voice conversation"
+          >
+            <div className="voice-orb" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </div>
+            <strong>
+              {transcribing
+                ? 'Transcribing locally'
+                : speaking
+                  ? 'Speaking'
+                  : active
+                    ? 'Thinking'
+                    : voicePaused
+                      ? 'Paused'
+                      : muted
+                        ? 'Microphone muted'
+                        : listening
+                          ? 'Listening'
+                          : 'Voice conversation'}
+            </strong>
+            <p>
+              {interimTranscript ||
+                (speaking
+                  ? 'You can interrupt at any time.'
+                  : 'Talk naturally. Your transcript stays in this conversation.')}
+            </p>
+            <small className="voice-engine-notice">
+              {speechBackend === 'whisper'
+                ? 'Whisper.cpp · offline transcription on this computer'
+                : 'Browser speech recognition · may use an external service'}
+            </small>
+            <div className="voice-controls">
+              <button
+                type="button"
+                className={muted ? 'muted' : ''}
+                onClick={toggleMute}
+                aria-label={muted ? 'Unmute microphone' : 'Mute microphone'}
+                title={muted ? 'Unmute microphone' : 'Mute microphone'}
+              >
+                <Mic size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={pauseVoice}
+                aria-label={voicePaused ? 'Resume listening' : 'Pause listening'}
+                title={voicePaused ? 'Resume listening' : 'Pause listening'}
+              >
+                {voicePaused ? <Play size={15} /> : <Pause size={15} />}
+              </button>
+              <label className="voice-rate" title="Speech speed">
+                <Volume2 size={14} />
+                <input
+                  aria-label="Speech speed"
+                  type="range"
+                  min="0.75"
+                  max="1.25"
+                  step="0.05"
+                  value={speechRate}
+                  onChange={(event) => setSpeechRate(Number(event.target.value))}
+                />
+              </label>
+              {availableVoices.length > 0 && (
+                <select
+                  className="voice-select"
+                  aria-label="Speaking voice"
+                  value={speechVoice}
+                  onChange={(event) => setSpeechVoice(event.target.value)}
+                >
+                  <option value="">System voice</option>
+                  {availableVoices.map((voice) => (
+                    <option key={voice.name} value={voice.name}>
+                      {voice.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                type="button"
+                className="voice-end"
+                onClick={endVoice}
+                aria-label="End voice conversation"
+                title="End voice conversation"
+              >
+                <PhoneOff size={15} />
+              </button>
+            </div>
+          </section>
+        )}
         <div className="assistant-context-note">
           <ShieldCheck size={12} />
           Your notes stay private unless you attach an excerpt.
@@ -670,6 +1319,17 @@ export function ChatAssistant({
               }
             }}
           />
+          <button
+            type="button"
+            className={`chat-send voice-toggle ${listening ? 'is-listening' : ''}`}
+            aria-label={listening ? 'Stop listening' : 'Start voice chat'}
+            title={
+              listening ? 'Stop listening' : voiceMode ? 'Voice chat enabled' : 'Start voice chat'
+            }
+            onClick={toggleVoice}
+          >
+            <Mic size={16} />
+          </button>
           {active ? (
             <button
               type="button"
@@ -699,8 +1359,10 @@ export function ChatAssistant({
         </div>
         <div className="chat-composer-footer">
           <span>
-            <Cpu size={11} />
-            CPU-only · {settings.threads} threads · {settings.contextTokens} context
+            {voiceMode ? <Volume2 size={11} /> : <Cpu size={11} />}
+            {voiceMode
+              ? 'Voice chat · speak, then listen to replies'
+              : `CPU-only · ${settings.threads} threads · ${settings.contextTokens} context`}
           </span>
           <span>{text.length}/4000</span>
         </div>

@@ -1,4 +1,5 @@
 import { Assistant } from './assistant';
+import { WhisperService } from './whisper';
 import { app, BrowserWindow, ipcMain, dialog, Notification, Menu, screen, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,6 +14,7 @@ let window: BrowserWindow | null = null,
   store: Store | undefined,
   service: Service,
   assistant: Assistant | undefined,
+  whisper: WhisperService | undefined,
   heartbeat: ReturnType<typeof setInterval> | undefined,
   wallpaperTimeout: ReturnType<typeof setTimeout> | undefined;
 let wallpaperBusy = false;
@@ -52,6 +54,9 @@ if (!app.requestSingleInstanceLock()) {
         store = await Store.open(path.join(userData(), 'focus365.sqlite'), wasm);
         service = new Service(store);
         assistant = new Assistant(service.notebook);
+        whisper = new WhisperService(path.join(userData(), 'voice'), (progress) => {
+          if (window && !window.isDestroyed()) window.webContents.send('focus:voice', progress);
+        });
         service.beforeImport = () => {
           if (assistant?.isBusy())
             throw new Error(
@@ -84,10 +89,30 @@ if (!app.requestSingleInstanceLock()) {
           },
         });
         Menu.setApplicationMenu(null);
-        window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
-          callback(false),
+        const isTrustedAudioRequest = (contents: Electron.WebContents | null, origin: string) => {
+          const expected = devUrl
+            ? new URL(devUrl).origin
+            : new URL(pathToFileURL(entry).href).origin;
+          return (
+            contents === window?.webContents &&
+            !contents.isDestroyed() &&
+            contents.mainFrame.url.startsWith(expected) &&
+            origin.startsWith(expected)
+          );
+        };
+        window.webContents.session.setPermissionRequestHandler(
+          (contents, permission, callback, details) => {
+            // Microphone permission is granted only to the app's trusted main frame.
+            // Chromium still requires a user-initiated getUserMedia request; other permissions stay denied.
+            callback(
+              permission === 'media' && isTrustedAudioRequest(contents, details.requestingUrl),
+            );
+          },
         );
-        window.webContents.session.setPermissionCheckHandler(() => false);
+        window.webContents.session.setPermissionCheckHandler(
+          (contents, permission, requestingOrigin) =>
+            permission === 'media' && isTrustedAudioRequest(contents, requestingOrigin),
+        );
         window.webContents.on('will-prevent-unload', (event) => {
           const response = dialog.showMessageBoxSync(window!, {
             type: 'warning',
@@ -135,6 +160,35 @@ if (!app.requestSingleInstanceLock()) {
               };
             }
             if (command.startsWith('chat.')) return await assistant!.execute(command, input);
+            if (command.startsWith('voice.whisper.')) {
+              const value = commands[command].parse(input) as { model?: string; pcm?: string };
+              if (command === 'voice.whisper.status')
+                return await whisper!.status(
+                  (value.model as import('../shared/assistant').AssistantSettings['whisperModel']) ??
+                    'tiny.en',
+                );
+              if (command === 'voice.whisper.download')
+                return await whisper!.download(
+                  value.model as import('../shared/assistant').AssistantSettings['whisperModel'],
+                );
+              if (command === 'voice.whisper.cancel') {
+                whisper!.cancelDownload();
+                return { message: 'Stopping Whisper model download…' };
+              }
+              if (command === 'voice.whisper.remove')
+                return await whisper!.remove(
+                  value.model as import('../shared/assistant').AssistantSettings['whisperModel'],
+                );
+              if (command === 'voice.whisper.transcribe')
+                return await whisper!.transcribe(
+                  value.model as import('../shared/assistant').AssistantSettings['whisperModel'],
+                  value.pcm!,
+                );
+              if (command === 'voice.whisper.stop') {
+                await whisper!.stop();
+                return { message: 'Whisper recognition stopped.' };
+              }
+            }
             if (command.startsWith('data.')) return await dataOperation(command);
             if (command === 'wallpaper.generate') {
               const file = await generateWallpaper();
@@ -214,6 +268,7 @@ if (!app.requestSingleInstanceLock()) {
     if (wallpaperTimeout) clearTimeout(wallpaperTimeout);
     try {
       assistant?.shutdown();
+      void whisper?.dispose();
       store?.close();
     } catch (e) {
       log(e);
