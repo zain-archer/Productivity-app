@@ -197,6 +197,13 @@ export const commands = {
   'data.import': z.object({}),
   'data.backup': z.object({}),
   'data.restore': z.object({}),
+  'auth.status': z.object({}),
+  'auth.setup': z.object({
+    displayName: z.string().trim().min(1).max(60),
+    password: z.string().min(8).max(256),
+  }),
+  'auth.unlock': z.object({ password: z.string().min(1).max(256) }),
+  'auth.lock': z.object({}),
 };
 export type Command = keyof typeof commands;
 export type Bridge = {
@@ -204,6 +211,7 @@ export type Bridge = {
   subscribe: (cb: () => void) => () => void;
   subscribeChat: (cb: (event: ChatEvent) => void) => () => void;
   subscribeVoice: (cb: (event: import('./assistant').WhisperEngineProgress) => void) => () => void;
+  subscribeKokoro: (cb: (event: import('./assistant').KokoroEngineStatus) => void) => () => void;
 };
 export function remaining(session: Session, now = Date.now()): number {
   return session.status === 'running'

@@ -29,8 +29,22 @@ export const assistantSettingsSchema = z.object({
   whisperModel: z
     .enum(['tiny.en', 'tiny', 'base.en', 'base', 'small.en', 'small'])
     .default('tiny.en'),
+  speechOutput: z.enum(['system', 'kokoro']).default('system'),
+  kokoroVoice: z
+    .enum([
+      'af_heart',
+      'af_bella',
+      'af_nova',
+      'af_sarah',
+      'am_adam',
+      'am_michael',
+      'bf_emma',
+      'bm_george',
+    ])
+    .default('af_heart'),
 });
 export type AssistantSettings = z.infer<typeof assistantSettingsSchema>;
+export type KokoroVoice = AssistantSettings['kokoroVoice'];
 export const defaultAssistantSettings: AssistantSettings = {
   model: 'qwen2.5:1.5b',
   threads: 4,
@@ -38,6 +52,8 @@ export const defaultAssistantSettings: AssistantSettings = {
   responseTokens: 256,
   speechEngine: 'automatic',
   whisperModel: 'tiny.en',
+  speechOutput: 'system',
+  kokoroVoice: 'af_heart',
 };
 export const noteSchema = z.object({
   id: z.string().uuid(),
@@ -77,6 +93,13 @@ export const chatSendSchema = z.object({
   noteId: z.string().uuid().nullable(),
 });
 export type ChatSend = z.infer<typeof chatSendSchema>;
+export type KokoroEngineStatus = {
+  progress?: Record<string, unknown>;
+  ready: boolean;
+  loading: boolean;
+  downloaded: boolean;
+  message: string;
+};
 export type WhisperEngineProgress = {
   status: 'downloading' | 'loading' | 'ready' | 'error' | 'unavailable';
   model: 'tiny.en' | 'tiny' | 'base.en' | 'base' | 'small.en' | 'small';
@@ -139,4 +162,20 @@ export const assistantCommands = {
       ),
   }),
   'voice.whisper.stop': z.object({}),
+  'voice.kokoro.status': z.object({}),
+  'voice.kokoro.load': z.object({}),
+  'voice.kokoro.speak': z.object({
+    text: z.string().trim().min(1).max(900),
+    voice: z.enum([
+      'af_heart',
+      'af_bella',
+      'af_nova',
+      'af_sarah',
+      'am_adam',
+      'am_michael',
+      'bf_emma',
+      'bm_george',
+    ]),
+    speed: z.number().min(0.75).max(1.25),
+  }),
 };

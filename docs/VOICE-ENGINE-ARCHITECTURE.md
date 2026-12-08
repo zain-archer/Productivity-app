@@ -21,6 +21,13 @@ Electron had denied every permission. The request/check handlers now grant only 
 - Settings persist Automatic / Whisper Offline / Browser Speech and the selected model in the existing assistant settings record. Automatic prefers Whisper when native runtime and weights are available; otherwise it chooses Browser Speech and discloses that browser speech may use an external service. Whisper Offline never falls back. The in-panel status distinguishes native runtime/model state.
 - Turns are submitted to the existing `chat.send` and selected conversation. Ending voice mode stops microphone tracks and asks the native service to cancel active recognition. Existing speech output remains system TTS.
 
+## Phase C prototype: Kokoro TTS and local Jarvis/login surfaces
+
+- Added `kokoro-js` with CPU q8 model execution from Electron main process. Model/cache files are directed to `<app userData>/kokoro`; selecting Kokoro and using **Download & initialize** starts first-use asset download. After cache warm-up, inference is local. The main process turns Kokoro float PCM into bounded WAV bytes; the renderer queues sentence-sized WAV playback and cancels renderer audio immediately on interruption/end. This is post-response chunked playback, not simultaneous LLM/TTS token streaming.
+- Added a distinct Jarvis navigation destination with an animated orb/command-center dashboard. It opens the existing Ask Focus panel and reports actual app task/goal/timer summaries; it is not an additional chatbot.
+- Added a device-local sign-in curtain. Password verifier and display name are protected with Electron `safeStorage`; verifier is derived with scrypt, lock state is enforced at the central IPC request handler, and a lock action is provided. This is a local app lock, not an online identity provider or encryption of the productivity SQLite database. OS user access to the DB remains unchanged. There is no cloud account or sync service.
+- Added `sharp` override to a patched release to clear current npm audit advisories inherited through Transformers.js; production dependency audit is clean after install.
+
 ## Dependencies, model downloads, limitations
 
 - Added `@fugood/whisper.node@1.2.0-rc.3` (MIT, prebuilt native platform packages are optional dependencies). App build includes the runtime dependency; do not bundle model weights in the installer.

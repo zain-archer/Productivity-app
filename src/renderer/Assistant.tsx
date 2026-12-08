@@ -53,6 +53,23 @@ type VoiceRecognition = {
   onend: (() => void) | null;
 };
 type VoiceRecognitionConstructor = new () => VoiceRecognition;
+function speechChunks(text: string, limit = 760): string[] {
+  const sentences = text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [text];
+  const output: string[] = [];
+  let part = '';
+  for (const sentence of sentences) {
+    if ((part + sentence).length > limit && part) {
+      output.push(part.trim());
+      part = '';
+    }
+    if (sentence.length > limit) {
+      for (let i = 0; i < sentence.length; i += limit)
+        output.push(sentence.slice(i, i + limit).trim());
+    } else part += `${sentence} `;
+  }
+  if (part.trim()) output.push(part.trim());
+  return output;
+}
 function mergeMessages(existing: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
   const map = new Map(existing.map((m) => [m.id, m]));
   for (const message of incoming) {
@@ -98,6 +115,12 @@ export function ChatAssistant({
     [speechRate, setSpeechRate] = useState(1),
     [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]),
     [speechVoice, setSpeechVoice] = useState(''),
+    [kokoroStatus, setKokoroStatus] = useState<{
+      ready: boolean;
+      loading: boolean;
+      downloaded: boolean;
+      message: string;
+    } | null>(null),
     [whisperProgress, setWhisperProgress] = useState<
       import('../shared/assistant').WhisperEngineProgress | null
     >(null),
@@ -116,7 +139,10 @@ export function ChatAssistant({
     audioChunksRef = useRef<Float32Array[]>([]),
     speechFramesRef = useRef(0),
     silenceMsRef = useRef(0),
-    whisperBusyRef = useRef(false);
+    whisperBusyRef = useRef(false),
+    audioRef = useRef<HTMLAudioElement | null>(null),
+    ttsTurnRef = useRef(0),
+    speakingRef = useRef(false);
   const runtimeRef = useRef<AssistantStatus | null>(null);
   runtimeRef.current = runtime;
   const selectedRef = useRef<string | null>(null),
@@ -125,6 +151,7 @@ export function ChatAssistant({
     initialized = useRef(false),
     openRef = useRef(open);
   openRef.current = open;
+  speakingRef.current = speaking;
   const fail = (e: unknown) =>
     setError(e instanceof Error ? e.message : 'The local assistant could not complete this action');
   const list = useCallback(async () => {
@@ -184,6 +211,14 @@ export function ChatAssistant({
     setTimeout(() => input.current?.focus(), 100);
   }, [open, check, list, choose]);
   useEffect(() => {
+    if (!open || !window.focus365) return;
+    void bridge
+      .request('voice.kokoro.status')
+      .then((value) => setKokoroStatus(value as typeof kokoroStatus))
+      .catch(() => setKokoroStatus(null));
+    return bridge.subscribeKokoro((status) => setKokoroStatus(status));
+  }, [open]);
+  useEffect(() => {
     if (!open) return;
     let alive = true;
     void bridge
@@ -230,25 +265,75 @@ export function ChatAssistant({
             event.message.content
           ) {
             window.speechSynthesis?.cancel();
-            const utterance = new SpeechSynthesisUtterance(event.message.content);
-            utterance.rate = speechRate;
-            utterance.voice = availableVoices.find((voice) => voice.name === speechVoice) ?? null;
-            utterance.onstart = () => {
-              setListening(false);
+            audioRef.current?.pause();
+            if (settings.speechOutput === 'kokoro' && window.focus365) {
+              const turn = ++ttsTurnRef.current;
               setSpeaking(true);
-            };
-            utterance.onend = () => {
-              setSpeaking(false);
-              if (voiceModeRef.current && !pausedRef.current && !mutedRef.current) {
+              void (async () => {
                 try {
-                  recognition.current?.start();
-                  setListening(true);
-                } catch {
-                  /* recognition is active */
+                  for (const chunk of speechChunks(event.message.content)) {
+                    if (turn !== ttsTurnRef.current || !voiceModeRef.current) return;
+                    const response = (await bridge.request('voice.kokoro.speak', {
+                      text: chunk,
+                      voice: settings.kokoroVoice,
+                      speed: speechRate,
+                    })) as { wav: string };
+                    if (turn !== ttsTurnRef.current || !voiceModeRef.current) return;
+                    const audio = new Audio(`data:audio/wav;base64,${response.wav}`);
+                    audioRef.current = audio;
+                    await new Promise<void>((resolve, reject) => {
+                      audio.onended = () => resolve();
+                      audio.onerror = () => reject(new Error('Kokoro audio playback failed.'));
+                      void audio.play().catch(reject);
+                    });
+                  }
+                } catch (reason) {
+                  fail(reason);
+                } finally {
+                  if (turn === ttsTurnRef.current) {
+                    setSpeaking(false);
+                    if (
+                      voiceModeRef.current &&
+                      !pausedRef.current &&
+                      !mutedRef.current &&
+                      speechBackend !== 'whisper'
+                    ) {
+                      try {
+                        recognition.current?.start();
+                        setListening(true);
+                      } catch {
+                        /* already listening */
+                      }
+                    }
+                  }
                 }
-              }
-            };
-            window.speechSynthesis?.speak(utterance);
+              })();
+            } else {
+              const utterance = new SpeechSynthesisUtterance(event.message.content);
+              utterance.rate = speechRate;
+              utterance.voice = availableVoices.find((voice) => voice.name === speechVoice) ?? null;
+              utterance.onstart = () => {
+                setListening(false);
+                setSpeaking(true);
+              };
+              utterance.onend = () => {
+                setSpeaking(false);
+                if (
+                  voiceModeRef.current &&
+                  !pausedRef.current &&
+                  !mutedRef.current &&
+                  speechBackend !== 'whisper'
+                ) {
+                  try {
+                    recognition.current?.start();
+                    setListening(true);
+                  } catch {
+                    /* recognition active */
+                  }
+                }
+              };
+              window.speechSynthesis?.speak(utterance);
+            }
           }
           if (selectedRef.current === event.message.conversationId)
             setMessages((old) => mergeMessages(old, [event.message]));
@@ -261,7 +346,16 @@ export function ChatAssistant({
           if (event.progress?.status === 'success' && openRef.current) void check();
         }
       }),
-    [check, list, speechRate, speechVoice, availableVoices],
+    [
+      check,
+      list,
+      speechRate,
+      speechVoice,
+      availableVoices,
+      settings.speechOutput,
+      settings.kokoroVoice,
+      speechBackend,
+    ],
   );
   useEffect(() => {
     scroll.current?.scrollIntoView({ block: 'end', behavior: 'auto' });
@@ -431,6 +525,19 @@ export function ChatAssistant({
       let energy = 0;
       for (let i = 0; i < input.length; i++) energy += input[i] * input[i];
       const rms = Math.sqrt(energy / input.length);
+      if (speakingRef.current && rms > 0.022) {
+        // Barge-in: immediately stop the current audio; the captured utterance continues to Whisper.
+        ++ttsTurnRef.current;
+        audioRef.current?.pause();
+        audioRef.current = null;
+        window.speechSynthesis?.cancel();
+        setSpeaking(false);
+        const activeGeneration = !!runtimeRef.current?.active;
+        if (activeGeneration) {
+          void bridge.request('chat.stop').catch(() => {});
+          setRuntime((old) => (old ? { ...old, active: null } : old));
+        }
+      }
       if (rms > 0.012) {
         speechFramesRef.current++;
         silenceMsRef.current = 0;
@@ -503,7 +610,9 @@ export function ChatAssistant({
         if (settings.speechEngine === 'whisper')
           throw new Error('Whisper Offline requires the installed desktop application.');
         backend = 'browser';
-        setError('Whisper is available in the installed desktop app; using Browser Speech in this preview. Browser recognition may use an external service.');
+        setError(
+          'Whisper is available in the installed desktop app; using Browser Speech in this preview. Browser recognition may use an external service.',
+        );
       }
       if (backend === 'whisper') {
         const status = (await bridge.request('voice.whisper.status', {
@@ -618,17 +727,22 @@ export function ChatAssistant({
     stopWhisperMicrophone();
     void bridge.request('voice.whisper.stop').catch(() => {});
     window.speechSynthesis?.cancel();
+    ++ttsTurnRef.current;
+    audioRef.current?.pause();
+    audioRef.current = null;
   }
   function pauseVoice() {
     const next = !voicePaused;
     pausedRef.current = next;
     setVoicePaused(next);
     if (next) {
+      audioRef.current?.pause();
       if (speechBackend === 'whisper') stopWhisperMicrophone();
       else recognition.current?.stop();
       window.speechSynthesis?.pause();
       setListening(false);
     } else {
+      if (audioRef.current && !audioRef.current.ended) void audioRef.current.play().catch(fail);
       window.speechSynthesis?.resume();
       if (speechBackend === 'whisper') void startWhisperMicrophone().catch(fail);
       else
@@ -982,6 +1096,86 @@ export function ChatAssistant({
                 browser speech only if Whisper is unavailable. Audio is processed in memory and not
                 saved.
               </p>
+              <label className="field">
+                <span>Spoken response engine</span>
+                <select
+                  aria-label="Spoken response engine"
+                  value={settings.speechOutput}
+                  onChange={(e) =>
+                    void saveSettings({
+                      speechOutput: e.target.value as AssistantSettings['speechOutput'],
+                    })
+                  }
+                >
+                  <option value="system">System voice</option>
+                  <option value="kokoro">Kokoro · local neural voice</option>
+                </select>
+              </label>
+              {settings.speechOutput === 'kokoro' && (
+                <>
+                  <label className="field">
+                    <span>Kokoro voice</span>
+                    <select
+                      aria-label="Kokoro voice"
+                      value={settings.kokoroVoice}
+                      onChange={(e) =>
+                        void saveSettings({
+                          kokoroVoice: e.target.value as AssistantSettings['kokoroVoice'],
+                        })
+                      }
+                    >
+                      <option value="af_heart">Heart · American female</option>
+                      <option value="af_bella">Bella · American female</option>
+                      <option value="af_nova">Nova · American female</option>
+                      <option value="af_sarah">Sarah · American female</option>
+                      <option value="am_adam">Adam · American male</option>
+                      <option value="am_michael">Michael · American male</option>
+                      <option value="bf_emma">Emma · British female</option>
+                      <option value="bm_george">George · British male</option>
+                    </select>
+                  </label>
+                  <div className="whisper-model-actions">
+                    <span className={`whisper-state ${kokoroStatus?.ready ? 'ready' : ''}`}>
+                      {kokoroStatus?.message ?? 'Kokoro engine unavailable in browser preview.'}
+                    </span>
+                    <button
+                      type="button"
+                      className="button"
+                      disabled={!!kokoroStatus?.loading || !window.focus365}
+                      onClick={async () => {
+                        try {
+                          setKokoroStatus({
+                            ready: false,
+                            loading: true,
+                            downloaded: false,
+                            message: 'Loading Kokoro model… first setup downloads model files.',
+                          });
+                          const status = (await bridge.request(
+                            'voice.kokoro.load',
+                          )) as typeof kokoroStatus;
+                          setKokoroStatus(status);
+                        } catch (e) {
+                          fail(e);
+                          setKokoroStatus({
+                            ready: false,
+                            loading: false,
+                            downloaded: false,
+                            message: e instanceof Error ? e.message : 'Kokoro failed to load.',
+                          });
+                        }
+                      }}
+                    >
+                      <Download size={12} />{' '}
+                      {kokoroStatus?.ready ? 'Kokoro ready' : 'Download & initialize'}
+                    </button>
+                  </div>
+                  <p className="voice-engine-notice">
+                    Kokoro q8 inference runs locally on CPU after first-use downloads. Initial
+                    loading requires internet and uses app-local model cache. System voice remains
+                    available as fallback.
+                  </p>
+                </>
+              )}
               <label className="field">
                 <span>CPU threads</span>
                 <select
