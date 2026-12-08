@@ -17,6 +17,8 @@ import {
   PanelLeftOpen,
   NotebookPen,
   MessageCircle,
+  Sparkles,
+  ArrowUpRight,
 } from 'lucide-react';
 import { bridge, useApp } from './store';
 import { Tasks } from './Tasks';
@@ -30,6 +32,12 @@ import type { Note } from '../shared/assistant';
 import { Progress } from './components';
 import { localDate, type Task } from '../shared/domain';
 const tabs = [
+  {
+    id: 'jarvis',
+    label: 'Jarvis',
+    icon: Sparkles,
+    description: 'Your personal AI command center.',
+  },
   {
     id: 'tasks',
     label: 'Daily Tasks',
@@ -78,6 +86,15 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
 }
 export default function App() {
   const { data, error, message, refresh, clear } = useApp(),
+    [account, setAccount] = useState<{
+      configured: boolean;
+      unlocked: boolean;
+      displayName?: string;
+    } | null>(null),
+    [authName, setAuthName] = useState(''),
+    [authPassword, setAuthPassword] = useState(''),
+    [authBusy, setAuthBusy] = useState(false),
+    [authError, setAuthError] = useState(''),
     [tab, setTab] = useState<Tab>('tasks'),
     [date, setDate] = useState(localDate()),
     [settings, setSettings] = useState<string | null>(null),
@@ -86,6 +103,20 @@ export default function App() {
     [chatOpen, setChatOpen] = useState(false),
     [chatAttachment, setChatAttachment] = useState<{ id: string; key: number } | null>(null);
   useEffect(() => {
+    if (!window.focus365) return;
+    void bridge
+      .request('auth.status')
+      .then((status) => {
+        const value = status as { configured: boolean; unlocked: boolean; displayName: string };
+        setAccount(value);
+        setAuthName(value.displayName);
+      })
+      .catch((reason) =>
+        setAuthError(reason instanceof Error ? reason.message : 'Account check failed'),
+      );
+  }, []);
+  useEffect(() => {
+    if (account && !account.unlocked) return;
     void refresh();
     const unsubscribe = bridge.subscribe(() => void refresh());
     const interval = window.focus365 ? undefined : setInterval(() => void refresh(), 5000);
@@ -109,6 +140,121 @@ export default function App() {
     const timer = setTimeout(clear, 4500);
     return () => clearTimeout(timer);
   }, [message, clear]);
+  async function submitAuth(event: React.FormEvent) {
+    event.preventDefault();
+    setAuthBusy(true);
+    setAuthError('');
+    try {
+      const operation = account?.configured ? 'auth.unlock' : 'auth.setup';
+      const result = (await bridge.request(
+        operation,
+        account?.configured
+          ? { password: authPassword }
+          : { displayName: authName, password: authPassword },
+      )) as { displayName: string };
+      setAuthName(result.displayName);
+      setAuthPassword('');
+      setAccount({ configured: true, unlocked: true });
+      await refresh();
+    } catch (reason) {
+      setAuthError(reason instanceof Error ? reason.message : 'Could not sign in');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+  if (window.focus365 && (!account || !account.unlocked))
+    return (
+      <main className="login-screen">
+        <div className="login-glow" aria-hidden="true">
+          <div className="jarvis-orb">
+            <span className="jarvis-orb-core" />
+            <i />
+            <i />
+            <i />
+          </div>
+        </div>
+        <div className="login-card">
+          <span className="login-brand">
+            FOCUS <b>365</b>
+          </span>
+          <span className="login-label">YOUR PRIVATE WORKSPACE</span>
+          <h1>{account?.configured ? 'Welcome back.' : 'Make this space yours.'}</h1>
+          <p>
+            {account?.configured
+              ? 'Unlock your local workspace to continue.'
+              : 'Create a local profile protected by your device’s secure credential storage.'}
+          </p>
+          {!account && authError && (
+            <button
+              className="button"
+              onClick={() => {
+                setAuthError('');
+                void bridge
+                  .request('auth.status')
+                  .then((value) => {
+                    const accountValue = value as {
+                      configured: boolean;
+                      unlocked: boolean;
+                      displayName: string;
+                    };
+                    setAccount(accountValue);
+                    setAuthName(accountValue.displayName);
+                  })
+                  .catch((reason) =>
+                    setAuthError(reason instanceof Error ? reason.message : 'Account check failed'),
+                  );
+              }}
+            >
+              Retry account check
+            </button>
+          )}
+          <form onSubmit={(event) => void submitAuth(event)}>
+            {!account?.configured && (
+              <label>
+                Your name
+                <input
+                  autoComplete="nickname"
+                  required
+                  maxLength={60}
+                  value={authName}
+                  onChange={(event) => setAuthName(event.target.value)}
+                  placeholder="Name for this device"
+                />
+              </label>
+            )}
+            <label>
+              {account?.configured ? 'Password' : 'Create password'}
+              <input
+                autoComplete={account?.configured ? 'current-password' : 'new-password'}
+                type="password"
+                required
+                minLength={account?.configured ? 1 : 8}
+                maxLength={256}
+                value={authPassword}
+                onChange={(event) => setAuthPassword(event.target.value)}
+                placeholder={account?.configured ? 'Your local password' : 'At least 8 characters'}
+              />
+            </label>
+            {authError && (
+              <p role="alert" className="login-error">
+                {authError}
+              </p>
+            )}
+            <button className="button primary" disabled={authBusy || !account}>
+              {authBusy
+                ? 'Please wait…'
+                : account?.configured
+                  ? 'Unlock workspace'
+                  : 'Create local account'}
+            </button>
+          </form>
+          <small>
+            This is an on-device account lock. Your productivity data remains stored locally and is
+            not cloud-synced.
+          </small>
+        </div>
+      </main>
+    );
   if (!data)
     return (
       <div className="loading-screen">
@@ -209,10 +355,25 @@ export default function App() {
               Y<span />
             </div>
             <div>
-              <strong>Your personal space</strong>
+              <strong>{authName || 'Your personal space'}</strong>
               <span>One day at a time</span>
             </div>
-            <ShieldCheck size={15} />
+            {window.focus365 ? (
+              <button
+                className="icon-button"
+                aria-label="Lock local account"
+                title="Lock workspace"
+                onClick={async () => {
+                  await bridge.request('auth.lock');
+                  setAccount((old) => (old ? { ...old, unlocked: false } : old));
+                  setAuthPassword('');
+                }}
+              >
+                <ShieldCheck size={15} />
+              </button>
+            ) : (
+              <ShieldCheck size={15} />
+            )}
           </div>
         </div>
       </aside>
@@ -264,6 +425,83 @@ export default function App() {
           </div>
         </div>
         <main className="main-content">
+          {tab === 'jarvis' && (
+            <section className="jarvis-home" aria-labelledby="jarvis-title">
+              <div className="jarvis-eyebrow">
+                <span className="status-dot" /> YOUR PERSONAL COMMAND CENTER
+              </div>
+              <div className="jarvis-hero">
+                <div className="jarvis-orb-wrap" aria-hidden="true">
+                  <div className="jarvis-orb">
+                    <span className="jarvis-orb-core" />
+                    <i />
+                    <i />
+                    <i />
+                  </div>
+                  <div className="jarvis-orbit orbit-one" />
+                  <div className="jarvis-orbit orbit-two" />
+                </div>
+                <div className="jarvis-intro">
+                  <span className="jarvis-kicker">FOCUS 365 · INTELLIGENCE</span>
+                  <h1 id="jarvis-title">
+                    A clearer mind.
+                    <br />
+                    <em>A more intentional day.</em>
+                  </h1>
+                  <p>
+                    Your private AI workspace, connected to your notes and daily rhythm. Ask Focus
+                    is powered by your selected local model.
+                  </p>
+                  <button
+                    className="button primary jarvis-launch"
+                    onClick={() => setChatOpen(true)}
+                  >
+                    <MessageCircle size={16} /> Open Ask Focus <ArrowUpRight size={14} />
+                  </button>
+                  <span className="jarvis-local-note">
+                    <ShieldCheck size={13} /> On-device assistant · Your data stays on this device
+                  </span>
+                </div>
+              </div>
+              <div className="jarvis-status-row">
+                <article className="jarvis-stat">
+                  <span>FOR TODAY</span>
+                  <strong>{data.tasks.filter((task) => task.date === localDate()).length}</strong>
+                  <small>tasks on your list</small>
+                  <button onClick={() => setTab('tasks')}>
+                    View tasks <ArrowUpRight size={12} />
+                  </button>
+                </article>
+                <article className="jarvis-stat">
+                  <span>YOUR DIRECTION</span>
+                  <strong>{data.goals.filter((goal) => goal.status === 'active').length}</strong>
+                  <small>active goals</small>
+                  <button onClick={() => setTab('goals')}>
+                    Explore goals <ArrowUpRight size={12} />
+                  </button>
+                </article>
+                <article className="jarvis-stat">
+                  <span>FOCUS RHYTHM</span>
+                  <strong>{activeTimer ? 'In session' : 'Ready'}</strong>
+                  <small>
+                    {activeTimer ? 'A focus timer is running' : 'Make room for deep work'}
+                  </small>
+                  <button onClick={() => setTab('focus')}>
+                    {activeTimer ? 'Return to session' : 'Start a session'}{' '}
+                    <ArrowUpRight size={12} />
+                  </button>
+                </article>
+              </div>
+              <div className="jarvis-capability-note">
+                <Sparkles size={15} />
+                <span>
+                  <strong>Built for thoughtful assistance.</strong> Jarvis currently opens the same
+                  Ask Focus conversations and local AI. It does not yet take actions on your behalf
+                  or connect to third-party services.
+                </span>
+              </div>
+            </section>
+          )}
           {tab === 'tasks' && (
             <Tasks
               data={data}

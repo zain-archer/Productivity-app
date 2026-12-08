@@ -6,7 +6,14 @@ await build({
   bundle: true,
   platform: 'node',
   format: 'cjs',
-  external: ['electron', 'sql.js'],
+  external: [
+    'electron',
+    'sql.js',
+    'kokoro-js',
+    '@huggingface/transformers',
+    'onnxruntime-node',
+    'phonemizer',
+  ],
   sourcemap: true,
 });
 await build({

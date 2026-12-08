@@ -25,13 +25,35 @@ export const assistantSettingsSchema = z.object({
   threads: z.number().int().min(1).max(6),
   contextTokens: z.union([z.literal(2048), z.literal(4096)]),
   responseTokens: z.union([z.literal(128), z.literal(256), z.literal(512)]),
+  speechEngine: z.enum(['automatic', 'whisper', 'browser']).default('automatic'),
+  whisperModel: z
+    .enum(['tiny.en', 'tiny', 'base.en', 'base', 'small.en', 'small'])
+    .default('tiny.en'),
+  speechOutput: z.enum(['system', 'kokoro']).default('system'),
+  kokoroVoice: z
+    .enum([
+      'af_heart',
+      'af_bella',
+      'af_nova',
+      'af_sarah',
+      'am_adam',
+      'am_michael',
+      'bf_emma',
+      'bm_george',
+    ])
+    .default('af_heart'),
 });
 export type AssistantSettings = z.infer<typeof assistantSettingsSchema>;
+export type KokoroVoice = AssistantSettings['kokoroVoice'];
 export const defaultAssistantSettings: AssistantSettings = {
   model: 'qwen2.5:1.5b',
   threads: 4,
   contextTokens: 2048,
   responseTokens: 256,
+  speechEngine: 'automatic',
+  whisperModel: 'tiny.en',
+  speechOutput: 'system',
+  kokoroVoice: 'af_heart',
 };
 export const noteSchema = z.object({
   id: z.string().uuid(),
@@ -71,6 +93,20 @@ export const chatSendSchema = z.object({
   noteId: z.string().uuid().nullable(),
 });
 export type ChatSend = z.infer<typeof chatSendSchema>;
+export type KokoroEngineStatus = {
+  progress?: Record<string, unknown>;
+  ready: boolean;
+  loading: boolean;
+  downloaded: boolean;
+  message: string;
+};
+export type WhisperEngineProgress = {
+  status: 'downloading' | 'loading' | 'ready' | 'error' | 'unavailable';
+  model: 'tiny.en' | 'tiny' | 'base.en' | 'base' | 'small.en' | 'small';
+  downloaded: number;
+  total: number;
+  error: string | null;
+};
 export type ModelProgress = {
   model: string;
   status: string;
@@ -104,4 +140,42 @@ export const assistantCommands = {
   'chat.download': z.object({ model: localModelSchema }),
   'chat.download.cancel': z.object({}),
   'chat.install': z.object({}),
+  'voice.whisper.status': z.object({
+    model: z.enum(['tiny.en', 'tiny', 'base.en', 'base', 'small.en', 'small']).optional(),
+  }),
+  'voice.whisper.download': z.object({
+    model: z.enum(['tiny.en', 'tiny', 'base.en', 'base', 'small.en', 'small']),
+  }),
+  'voice.whisper.cancel': z.object({}),
+  'voice.whisper.remove': z.object({
+    model: z.enum(['tiny.en', 'tiny', 'base.en', 'base', 'small.en', 'small']),
+  }),
+  'voice.whisper.transcribe': z.object({
+    model: z.enum(['tiny.en', 'tiny', 'base.en', 'base', 'small.en', 'small']),
+    pcm: z
+      .string()
+      .min(4)
+      .max(1_500_000)
+      .regex(
+        /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/,
+        'Audio must be base64-encoded PCM',
+      ),
+  }),
+  'voice.whisper.stop': z.object({}),
+  'voice.kokoro.status': z.object({}),
+  'voice.kokoro.load': z.object({}),
+  'voice.kokoro.speak': z.object({
+    text: z.string().trim().min(1).max(900),
+    voice: z.enum([
+      'af_heart',
+      'af_bella',
+      'af_nova',
+      'af_sarah',
+      'am_adam',
+      'am_michael',
+      'bf_emma',
+      'bm_george',
+    ]),
+    speed: z.number().min(0.75).max(1.25),
+  }),
 };

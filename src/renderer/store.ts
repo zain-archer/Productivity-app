@@ -17,6 +17,8 @@ export const bridge: Bridge = window.focus365 ?? {
     return data.result;
   },
   subscribe: () => () => {},
+  subscribeVoice: () => () => {},
+  subscribeKokoro: () => () => {},
   subscribeChat: (cb) => {
     const events = new EventSource('/api/chat-events');
     events.onmessage = (event) => {

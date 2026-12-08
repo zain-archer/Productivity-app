@@ -18,7 +18,9 @@
     "test:local-model": "tsx scripts/real-model-smoke.ts"
   },
   "dependencies": {
+    "@fugood/whisper.node": "^1.2.0-rc.3",
     "@resvg/resvg-wasm": "^2.6.2",
+    "kokoro-js": "^1.2.1",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -102,7 +104,8 @@
   "overrides": {
     "glob": "^15.0.0",
     "minimatch": "^11.0.10",
-    "tar": "^8.1.3"
+    "tar": "^8.1.3",
+    "sharp": "^0.35.6"
   },
   "type": "module"
 }

@@ -1,5 +1,18 @@
 import { Assistant } from './assistant';
-import { app, BrowserWindow, ipcMain, dialog, Notification, Menu, screen, shell } from 'electron';
+import { LocalAuth } from './auth';
+import { WhisperService } from './whisper';
+import { KokoroService } from './kokoro';
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  dialog,
+  Notification,
+  Menu,
+  screen,
+  shell,
+  safeStorage,
+} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -13,6 +26,9 @@ let window: BrowserWindow | null = null,
   store: Store | undefined,
   service: Service,
   assistant: Assistant | undefined,
+  localAuth: LocalAuth | undefined,
+  whisper: WhisperService | undefined,
+  kokoro: KokoroService | undefined,
   heartbeat: ReturnType<typeof setInterval> | undefined,
   wallpaperTimeout: ReturnType<typeof setTimeout> | undefined;
 let wallpaperBusy = false;
@@ -52,6 +68,13 @@ if (!app.requestSingleInstanceLock()) {
         store = await Store.open(path.join(userData(), 'focus365.sqlite'), wasm);
         service = new Service(store);
         assistant = new Assistant(service.notebook);
+        localAuth = new LocalAuth(path.join(userData(), 'local-account.bin'), safeStorage);
+        whisper = new WhisperService(path.join(userData(), 'voice'), (progress) => {
+          if (window && !window.isDestroyed()) window.webContents.send('focus:voice', progress);
+        });
+        kokoro = new KokoroService(path.join(userData(), 'kokoro'), (progress) => {
+          if (window && !window.isDestroyed()) window.webContents.send('focus:kokoro', progress);
+        });
         service.beforeImport = () => {
           if (assistant?.isBusy())
             throw new Error(
@@ -84,10 +107,39 @@ if (!app.requestSingleInstanceLock()) {
           },
         });
         Menu.setApplicationMenu(null);
-        window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
-          callback(false),
+        const isTrustedAudioRequest = (contents: Electron.WebContents | null, origin: string) => {
+          if (contents !== window?.webContents || contents.isDestroyed()) return false;
+          try {
+            const frame = new URL(contents.mainFrame.url);
+            const requester = new URL(origin);
+            if (devUrl) {
+              const expectedOrigin = new URL(devUrl).origin;
+              return frame.origin === expectedOrigin && requester.origin === expectedOrigin;
+            }
+            const expectedFile = new URL(pathToFileURL(entry).href);
+            return (
+              frame.protocol === 'file:' &&
+              requester.protocol === 'file:' &&
+              frame.pathname === expectedFile.pathname &&
+              (requester.pathname === '/' || requester.pathname === expectedFile.pathname)
+            );
+          } catch {
+            return false;
+          }
+        };
+        window.webContents.session.setPermissionRequestHandler(
+          (contents, permission, callback, details) => {
+            // Microphone permission is granted only to the app's trusted main frame.
+            // Chromium still requires a user-initiated getUserMedia request; other permissions stay denied.
+            callback(
+              permission === 'media' && isTrustedAudioRequest(contents, details.requestingUrl),
+            );
+          },
         );
-        window.webContents.session.setPermissionCheckHandler(() => false);
+        window.webContents.session.setPermissionCheckHandler(
+          (contents, permission, requestingOrigin) =>
+            permission === 'media' && isTrustedAudioRequest(contents, requestingOrigin),
+        );
         window.webContents.on('will-prevent-unload', (event) => {
           const response = dialog.showMessageBoxSync(window!, {
             type: 'warning',
@@ -126,7 +178,20 @@ if (!app.requestSingleInstanceLock()) {
             )
               throw new Error('Untrusted IPC sender');
             if (!Object.hasOwn(commands, command)) throw new Error('Unknown command');
-            commands[command].parse(input);
+            const parsedInput = commands[command].parse(input);
+            if (command === 'auth.status') return await localAuth!.status();
+            if (command === 'auth.setup') {
+              const authInput = parsedInput as { displayName: string; password: string };
+              return await localAuth!.setup(authInput.displayName, authInput.password);
+            }
+            if (command === 'auth.unlock')
+              return await localAuth!.unlock((parsedInput as { password: string }).password);
+            if (command === 'auth.lock') {
+              localAuth!.lock();
+              return { locked: true };
+            }
+            if (!localAuth!.isUnlocked())
+              throw new Error('Unlock your local FOCUS 365 account to continue.');
             if (command === 'chat.install') {
               await shell.openExternal('https://ollama.com/download/windows');
               return {
@@ -135,6 +200,50 @@ if (!app.requestSingleInstanceLock()) {
               };
             }
             if (command.startsWith('chat.')) return await assistant!.execute(command, input);
+            if (command.startsWith('voice.kokoro.')) {
+              if (command === 'voice.kokoro.status') return kokoro!.status();
+              if (command === 'voice.kokoro.load') {
+                await kokoro!.load();
+                return kokoro!.status();
+              }
+              if (command === 'voice.kokoro.speak') {
+                const voiceInput = parsedInput as {
+                  text: string;
+                  voice: import('../shared/assistant').KokoroVoice;
+                  speed: number;
+                };
+                return await kokoro!.speak(voiceInput.text, voiceInput.voice, voiceInput.speed);
+              }
+            }
+            if (command.startsWith('voice.whisper.')) {
+              const value = commands[command].parse(input) as { model?: string; pcm?: string };
+              if (command === 'voice.whisper.status')
+                return await whisper!.status(
+                  (value.model as import('../shared/assistant').AssistantSettings['whisperModel']) ??
+                    'tiny.en',
+                );
+              if (command === 'voice.whisper.download')
+                return await whisper!.download(
+                  value.model as import('../shared/assistant').AssistantSettings['whisperModel'],
+                );
+              if (command === 'voice.whisper.cancel') {
+                whisper!.cancelDownload();
+                return { message: 'Stopping Whisper model download…' };
+              }
+              if (command === 'voice.whisper.remove')
+                return await whisper!.remove(
+                  value.model as import('../shared/assistant').AssistantSettings['whisperModel'],
+                );
+              if (command === 'voice.whisper.transcribe')
+                return await whisper!.transcribe(
+                  value.model as import('../shared/assistant').AssistantSettings['whisperModel'],
+                  value.pcm!,
+                );
+              if (command === 'voice.whisper.stop') {
+                await whisper!.stop();
+                return { message: 'Whisper recognition stopped.' };
+              }
+            }
             if (command.startsWith('data.')) return await dataOperation(command);
             if (command === 'wallpaper.generate') {
               const file = await generateWallpaper();
@@ -214,6 +323,7 @@ if (!app.requestSingleInstanceLock()) {
     if (wallpaperTimeout) clearTimeout(wallpaperTimeout);
     try {
       assistant?.shutdown();
+      void whisper?.dispose();
       store?.close();
     } catch (e) {
       log(e);
